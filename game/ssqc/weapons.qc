@@ -169,6 +169,8 @@ void() Grenade_Touch =
 		return;
 	if (other.takedamage == DAMAGE_AIM)
 	{
+		// The splash skips whoever was hit directly.
+		T_Damage(other, self, self.owner, self.dmg);
 		Missile_Explode();
 		return;
 	}
@@ -220,6 +222,7 @@ void() W_FireGrenade =
 	missile.movetype = MOVETYPE_BOUNCE;
 	missile.velocity_z = missile.velocity_z + 200;
 	missile.avelocity = '300 300 300';
+	missile.dmg = 100;
 	missile.rv_splash_damage = 100;
 	missile.rv_splash_radius = 150;
 	missile.touch = Grenade_Touch;

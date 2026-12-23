@@ -107,7 +107,46 @@ void() GameTest_ReadyUp =
 // A grenade that hits a player directly hurts them.
 void() GameTest_Grenade =
 {
-	GameTest_Fail("not written");
+	switch (gt_step)
+	{
+	case 0:		// hits only count during a match
+		GameTest_ReadyUp();
+		GameTest_Step(1);
+		break;
+	case 1:		// straight at beta, who has health to spare
+		if (rv_match_state != MATCH_PLAYING)
+			break;
+		GameTest_FaceOff(100);
+		gt_b.health = 250;
+		GameTest_Fire(gt_a, WEP_GRENADE);
+		GameTest_Step(2);
+		break;
+	case 2:
+		if (find(world, classname, "grenade"))
+			break;
+		if (GameTest_Since() > 1)
+			GameTest_Fail("the grenade missed beta");
+		else if (gt_a.rv_stat[MS_DAMAGE_DEALT] != 100)
+			GameTest_Fail(sprintf("a direct hit did %g damage, not 100", gt_a.rv_stat[MS_DAMAGE_DEALT]));
+		else if (gt_a.rv_stat[MS_HITS + WEP_GRENADE - 1] != 1)
+			GameTest_Fail(sprintf("a direct hit counted as %g hits", gt_a.rv_stat[MS_HITS + WEP_GRENADE - 1]));
+		// At alpha's feet, to go off on its timer in range of both.
+		GameTest_FaceOff(100);
+		gt_a.v_angle = '90 0 0';
+		GameTest_Fire(gt_a, WEP_GRENADE);
+		GameTest_Step(3);
+		break;
+	case 3:
+		if (find(world, classname, "grenade"))
+			break;
+		if (GameTest_Since() < 2.4)
+			GameTest_Fail("the grenade did not wait for its timer");
+		else if (gt_a.health >= 100 || gt_b.health >= 100)
+			GameTest_Fail(sprintf("a timed explosion left alpha at %g and beta at %g health", gt_a.health, gt_b.health));
+		else
+			GameTest_Pass();
+		break;
+	}
 };
 
 // Weapons fire at their set rate whatever the frame rate is.

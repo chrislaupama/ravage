@@ -430,7 +430,59 @@ void() GameTest_Teleport =
 // Reaching the frag limit together goes to overtime.
 void() GameTest_FragLimitTie =
 {
-	GameTest_Fail("not written");
+	switch (gt_step)
+	{
+	case 0:
+		cvar_set("fraglimit", "1");
+		cvar_set("timelimit", "10");
+		GameTest_ReadyUp();
+		GameTest_Step(1);
+		return;
+
+	case 1:	// two rockets in the air at once, each a kill
+		if (rv_match_state != MATCH_PLAYING)
+			return;
+		GameTest_FaceOff(300);
+		gt_b.v_angle = '0 180 0';
+		gt_a.health = gt_b.health = 1;
+		GameTest_Fire(gt_a, WEP_ROCKET);
+		GameTest_Fire(gt_b, WEP_ROCKET);
+		newmis = world;	// no head start for the second one, so they hit together
+		GameTest_Step(2);
+		return;
+
+	case 2:
+		if (!gt_a.frags && !gt_b.frags)
+		{
+			if (GameTest_Since() > 1)
+				GameTest_Fail("the rockets hit nobody");
+			return;
+		}
+		if (gt_a.frags != 1 || gt_b.frags != 1)
+			GameTest_Fail(strcat("the rockets did not trade kills: ", ftos(gt_a.frags), " to ", ftos(gt_b.frags)));
+		GameTest_Step(3);
+		return;
+
+	case 3:	// tied at the limit; wait for both to respawn
+		if (rv_match_state != MATCH_OVERTIME)
+			GameTest_Fail(strcat("match state is ", ftos(rv_match_state), " with the scores tied at the frag limit"));
+		else if (rv_match_time)
+			GameTest_Fail("the match clock still runs in overtime");
+		if (gt_a.health <= 0 || gt_b.health <= 0)
+			return;
+		GameTest_FaceOff(300);
+		gt_b.health = 1;
+		GameTest_Fire(gt_a, WEP_RAILGUN);
+		GameTest_Step(4);
+		return;
+
+	case 4:	// the next frag wins
+		if (rv_match_state == MATCH_OVER && gt_a.frags == 2 && gt_b.frags == 1)
+			GameTest_Pass();
+		else if (GameTest_Since() > 1)
+			GameTest_Fail("the match did not end on the overtime frag");
+		return;
+	}
 };
 
 // A forfeited match keeps both players' statistics.

@@ -14,7 +14,8 @@
 	- Play: everything resets: frags, items, projectiles, and both players
 	  respawn with the starting loadout. The clock counts timelimit down
 	  from here, not from the map start.
-	- Overtime: if time runs out with the scores tied, the next frag wins.
+	- Overtime: if time runs out with the scores tied, or both players reach
+	  the frag limit at once, the next frag wins.
 	- If a player leaves mid-match, the other wins by forfeit.
 
 	Set rv_warmup 0 to skip warmup: the match then starts with the map, as
@@ -203,12 +204,8 @@ void() Rules_Frame =
 		}
 		top = Rules_TopFrags();
 		fraglimit = cvar("fraglimit");
-		if (fraglimit && top >= fraglimit)
-		{
-			Rules_StartIntermission();
-			return;
-		}
-		if (rv_match_time && time >= rv_match_time)
+		// Two rockets can trade kills, so both limits can be reached tied.
+		if ((fraglimit && top >= fraglimit) || (rv_match_time && time >= rv_match_time))
 		{
 			if (rules_tied)
 			{

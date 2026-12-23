@@ -107,41 +107,107 @@ void(entity p, entity item, float health, float armor) MatchStats_Pickup =
 		p.rv_stat[MS_MEGAS] = p.rv_stat[MS_MEGAS] + 1;
 };
 
-// A player name as it can go in a file name: lower case letters and
-// digits only, at most 12 of them (demo names are limited to 64
-// characters).
-string(string name) MatchStats_FileName =
+// The engine cuts a demo's name to this many characters, without the ".mvd"
+// (SV_MVD_Record_f in sv_mvd.c: MAX_MVD_NAME less the extension and the
+// string terminator).
+const float DEMO_NAME_LENGTH = 58;
+
+// A player or map name as it can go in a file name: lower case letters and
+// digits only, at most size characters. Whatever is between them becomes
+// one gap ("" to drop it), never at either end: the engine also changes
+// upper case, slashes, dots and double underscores in demo names, and the
+// statistics file must get the same name.
+string(string name, float size, string gap) MatchStats_FileName =
 {
 	local float i, c;
-	local string out;
+	local string out, between;
 
-	out = "";
+	out = between = "";
 	name = strtolower(strdecolorize(name));
-	for (i = 0; i < strlen(name) && strlen(out) < 12; i = i + 1)
+	for (i = 0; i < strlen(name) && strlen(out) + strlen(between) < size; i = i + 1)
 	{
 		c = str2chr(name, i);
 		if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))
-			out = strcat(out, chr2str(c));
+		{
+			out = strcat(out, between, chr2str(c));
+			between = "";
+		}
+		else if (out != "")
+			between = gap;
 	}
-	return out == "" ? "player" : out;
+	return out;
+};
+
+// How many bytes the UTF-8 character at s[i] has, or 0 if it isn't valid.
+float(string s, float i) MatchStats_UTF8Length =
+{
+	local float c, count, low, high, k;
+
+	c = str2chr(s, i);
+	if (c < 0x80)
+		return 1;
+	if (c < 0xC2 || c > 0xF4)
+		return 0;
+	count = c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+	// The second byte's range is narrower after some first bytes, to rule
+	// out overlong forms, surrogates and anything above U+10FFFF.
+	low = c == 0xE0 ? 0xA0 : c == 0xF0 ? 0x90 : 0x80;
+	high = c == 0xED ? 0x9F : c == 0xF4 ? 0x8F : 0xBF;
+	for (k = 1; k < count; k = k + 1)
+	{
+		c = str2chr(s, i + k);
+		if (c < low || c > high)
+			return 0;
+		low = 0x80;
+		high = 0xBF;
+	}
+	return count;
+};
+
+// Text as it goes between quotes in a JSON file. Players choose their names,
+// so they can hold anything. A byte that isn't valid UTF-8 is written as
+// the Quake character the engine shows for it (U+E000 and up).
+string(string s) MatchStats_JSON =
+{
+	local float i, c, count;
+	local string out;
+
+	out = "";
+	for (i = 0; i < strlen(s); i = i + max(count, 1))
+	{
+		c = str2chr(s, i);
+		count = MatchStats_UTF8Length(s, i);
+		if (!count)
+			out = strcat(out, sprintf("\\u%04x", 0xE000 + c));
+		else if (c < ' ')
+			out = strcat(out, sprintf("\\u%04x", c));
+		else if (c == '\"' || c == '\\')
+			out = strcat(out, "\\", chr2str(c));
+		else
+			out = strcat(out, substring(s, i, count));
+	}
+	return out;
 };
 
 // The match starts: clear everyone's stats and start recording.
 void() MatchStats_StartMatch =
 {
 	local entity p;
-	local string players;
+	local string players, name;
 
 	players = "";
 	for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
 	{
 		MatchStats_Reset(p);
-		players = strcat(players, players == "" ? "" : "-", MatchStats_FileName(p.netname));
+		name = MatchStats_FileName(p.netname, 12, "");
+		players = strcat(players, players == "" ? "" : "-", name == "" ? "player" : name);
 	}
 	if (stats_name != "")
 		strunzone(stats_name);
-	// For example duel_graybox_runner-target_20261024-225901.
-	stats_name = strzone(strcat(mapname, "_", players, "_", strftime(TRUE, "%Y%m%d-%H%M%S")));
+	// For example duel_graybox_runner-target_20261024-225901. A long map
+	// name is cut to fit, so the date and time never are.
+	players = strcat("_", players, "_", strftime(TRUE, "%Y%m%d-%H%M%S"));
+	stats_name = strzone(strcat(MatchStats_FileName(mapname, DEMO_NAME_LENGTH - strlen(players), "_"), players));
 	if (autocvar_rv_record)
 	{
 		localcmd("record ", stats_name, "\n");
@@ -167,7 +233,7 @@ void() MatchStats_WriteFile =
 		print("RAVAGE: could not write the match statistics\n");
 		return;
 	}
-	fputs(f, "{\n  \"map\": \"", mapname, "\",\n");
+	fputs(f, "{\n  \"map\": \"", MatchStats_JSON(mapname), "\",\n");
 	fputs(f, "  \"date\": \"", strftime(FALSE, "%Y-%m-%dT%H:%M:%SZ"), "\",\n");
 	fputs(f, "  \"duration\": ", ftos(rint(time - rv_match_start)), ",\n");
 	fputs(f, "  \"demo\": \"", stats_recording ? strcat("demos/", stats_name, ".mvd") : "", "\",\n");
@@ -175,7 +241,7 @@ void() MatchStats_WriteFile =
 	first = TRUE;
 	for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
 	{
-		fputs(f, first ? "" : ",\n", "    {\n      \"name\": \"", strreplace("\"", "'", p.netname), "\",\n");
+		fputs(f, first ? "" : ",\n", "    {\n      \"name\": \"", MatchStats_JSON(p.netname), "\",\n");
 		first = FALSE;
 		MatchStats_WriteValue(f, "frags", p.rv_stat[MS_FRAGS], TRUE);
 		MatchStats_WriteValue(f, "deaths", p.rv_stat[MS_DEATHS], TRUE);

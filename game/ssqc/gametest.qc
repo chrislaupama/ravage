@@ -155,7 +155,67 @@ void() GameTest_MatchOver =
 // The statistics file is valid JSON and names the demo that was recorded.
 void() GameTest_MatchFile =
 {
-	GameTest_Fail("not written");
+	local filestream f;
+	local string line, demo, names;
+
+	switch (gt_step)
+	{
+	case 0:
+		// Too long for a demo name, in a folder, and cut right at a dot.
+		mapname = "Test/a_community__arena_with_12.a_long_name";
+		GameTest_ReadyUp();
+		GameTest_Step(1);
+		return;
+	case 1:
+		if (rv_match_state == MATCH_PLAYING)
+			GameTest_Step(2);
+		return;
+	case 2:
+		// Let the recording start.
+		if (GameTest_Since() < 0.5)
+			return;
+		// A quote, a backslash, control characters, valid UTF-8 (U+00E9 and
+		// the Quake character U+E090), and at the end a cut off one.
+		// The engine cleans up names between frames, so set them last.
+		gt_a.netname = "al\"p\\h\ta\x07";
+		gt_b.netname = strcat("be", chr2str(0xC3, 0xA9), chr2str(0xEE, 0x82, 0x90), "ta", chr2str(0xEE, 0x82));
+		Rules_StartIntermission();
+		break;
+	}
+
+	f = fopen(strcat("matches/", stats_name, ".json"), FILE_READ);
+	if (f < 0)
+	{
+		GameTest_Fail("no statistics file");
+		return;
+	}
+	demo = names = "";
+	while ((line = fgets(f)))
+	{
+		if (strstrofs(line, "\"demo\": ") >= 0)
+			demo = substring(line, 11, -3);
+		else if (strstrofs(line, "\"name\": ") >= 0)
+			names = strcat(names, substring(line, 14, -1));
+	}
+	fclose(f);
+	if (names != strcat("\"al\\\"p\\\\h\\u0009a\\u0007\",\"be", chr2str(0xC3, 0xA9), chr2str(0xEE, 0x82, 0x90), "ta\\ue0ee\\ue082\","))
+	{
+		GameTest_Fail(strcat("the player names are not valid JSON: ", names));
+		return;
+	}
+	if (demo != strcat("demos/", stats_name, ".mvd"))
+	{
+		GameTest_Fail(strcat("the statistics name another demo: ", demo));
+		return;
+	}
+	f = fopen(demo, FILE_READ);
+	if (f < 0)
+	{
+		GameTest_Fail(strcat("the statistics name a demo that does not exist: ", demo));
+		return;
+	}
+	fclose(f);
+	GameTest_Pass();
 };
 
 void() GameTest_Frame =

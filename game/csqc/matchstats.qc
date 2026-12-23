@@ -6,7 +6,7 @@
 
 // ms_players (defs.qc): players in the last EV_MATCH_STATS
 float ms_player[2];			// their player numbers
-float ms_values[40];		// their values: player slot * MS_COUNT + MS_ number
+float ms_values[42];		// their values: player slot * MS_COUNT + MS_ number
 
 void() MatchStats_Read =
 {
@@ -40,6 +40,22 @@ void() MatchStats_Read =
 			ms_values[MS_COUNT + k] = i;
 		}
 	}
+};
+
+// You played the match to its end and your opponent didn't.
+float() MatchStats_WonByForfeit =
+{
+	return !isdemo() && ms_players == 2 && ms_player[0] == player_localnum
+		&& !ms_values[MS_FORFEIT] && ms_values[MS_COUNT + MS_FORFEIT];
+};
+
+// The heading of a player's column. The client no longer has the name of a
+// player who left, and someone else may have their player number by now.
+string(float i) MatchStats_Heading =
+{
+	if (ms_values[i * MS_COUNT + MS_FORFEIT])
+		return "FORFEITED";
+	return getplayerkeyvalue(ms_player[i], "name");
 };
 
 void() CSQC_Parse_Event =
@@ -91,9 +107,9 @@ void(vector pos) Hud_MatchStats =
 	// Darker than other panels: it is a lot of small text.
 	drawfill(pos - [132 * u, 5 * u], [264 * u, (rows * 10 + 20) * u], HUD_PANEL, 0.85);
 	Hud_Text(pos - [125 * u, 0], sprintf("MATCH STATS  %s", Hud_Clock(ms_values[MS_DURATION])), 7 * u, HUD_ACCENT, 0);
-	Hud_Text(pos + [55 * u, 0], getplayerkeyvalue(ms_player[0], "name"), 7 * u, HUD_ACCENT, 1);
+	Hud_Text(pos + [55 * u, 0], MatchStats_Heading(0), 7 * u, HUD_ACCENT, 1);
 	if (ms_players > 1)
-		Hud_Text(pos + [125 * u, 0], getplayerkeyvalue(ms_player[1], "name"), 7 * u, HUD_ACCENT, 1);
+		Hud_Text(pos + [125 * u, 0], MatchStats_Heading(1), 7 * u, HUD_ACCENT, 1);
 	pos_y = pos_y + 14 * u;
 	MatchStats_ValueRow(pos, "Frags", MS_FRAGS);
 	pos_y = pos_y + 10 * u;

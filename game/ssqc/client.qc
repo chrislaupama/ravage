@@ -19,6 +19,7 @@ void() ClientConnect =
 void() ClientDisconnect =
 {
 	bprint(PRINT_HIGH, self.netname, " left the arena\n");
+	MatchStats_Leave(self);
 	// The engine keeps the entity, so stop it counting as a player.
 	self.classname = "";
 	self.solid = SOLID_NOT;

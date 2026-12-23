@@ -42,4 +42,5 @@ const float MS_MEGAS = 6;			// mega health pickups
 const float MS_DURATION = 7;		// match length in seconds, the same for everyone
 const float MS_SHOTS = 8;			// first of WEP_COUNT: shots fired, by weapon
 const float MS_HITS = 14;			// first of WEP_COUNT: shots that hit the opponent
-const float MS_COUNT = 20;
+const float MS_FORFEIT = 20;		// 1 if this player left before the match ended
+const float MS_COUNT = 21;

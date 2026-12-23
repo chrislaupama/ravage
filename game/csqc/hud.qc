@@ -217,7 +217,13 @@ void(vector screen) Hud_Scoreboard =
 	Hud_Text(pos, "MATCH OVER", 20 * u, HUD_ACCENT, 0.5);
 	pos_y = pos_y + 26 * u;
 	frags = getplayerkeyfloat(player_localnum, "frags");
-	if (!isdemo() && !getplayerkeyfloat(player_localnum, "*spectator") && Hud_OpponentFrags() > -100000)
+	if (MatchStats_WonByForfeit())
+	{
+		// The opponent is gone, so there are no frags to compare.
+		Hud_Text(pos, "YOU WIN BY FORFEIT", 10 * u, HUD_WHITE, 0.5);
+		pos_y = pos_y + 18 * u;
+	}
+	else if (!isdemo() && !getplayerkeyfloat(player_localnum, "*spectator") && Hud_OpponentFrags() > -100000)
 	{
 		Hud_Text(pos, frags > Hud_OpponentFrags() ? "YOU WIN" : frags < Hud_OpponentFrags() ? "YOU LOSE" : "DRAW",
 			10 * u, HUD_WHITE, 0.5);

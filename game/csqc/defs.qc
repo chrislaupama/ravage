@@ -25,4 +25,5 @@ float(float stat) PlayerStat =
 
 // Defined after hud.qc, which uses them.
 float ms_players;
+float() MatchStats_WonByForfeit;
 void(vector pos) Hud_MatchStats;

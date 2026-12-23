@@ -73,6 +73,14 @@ void() Rules_StartIntermission =
 	WriteAngle(MSG_ALL, rv_intermission_spot.mangle_z);
 };
 
+// A player left mid-match: whoever is still here wins.
+void() Rules_Forfeit =
+{
+	if (rv_players)
+		bprint(PRINT_HIGH, find(world, classname, "player").netname, " wins by forfeit\n");
+	Rules_StartIntermission();
+};
+
 // Reset the arena and respawn everyone: the match starts now.
 void() Rules_StartMatch =
 {
@@ -197,9 +205,7 @@ void() Rules_Frame =
 	case MATCH_PLAYING:
 		if (autocvar_rv_warmup && rv_players < MATCH_PLAYERS)
 		{
-			if (rv_players)
-				bprint(PRINT_HIGH, find(world, classname, "player").netname, " wins by forfeit\n");
-			Rules_StartIntermission();
+			Rules_Forfeit();
 			return;
 		}
 		top = Rules_TopFrags();
@@ -219,8 +225,13 @@ void() Rules_Frame =
 		return;
 
 	case MATCH_OVERTIME:
+		if (autocvar_rv_warmup && rv_players < MATCH_PLAYERS)
+		{
+			Rules_Forfeit();
+			return;
+		}
 		Rules_TopFrags();
-		if (!rules_tied || (autocvar_rv_warmup && rv_players < MATCH_PLAYERS))
+		if (!rules_tied)
 			Rules_StartIntermission();
 		return;
 	}

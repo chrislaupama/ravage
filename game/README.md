@@ -35,7 +35,7 @@ Statistics are counted on the server from game events, only while the match is o
 - **Frags and deaths,** with a suicide taking a frag away.
 - **Pickups:** health and armor picked up, and mega healths.
 
-At the end of the match they go to every client for the scoreboard, and to `data/matches/<name>.json`, named like the demo. That file is meant for tools and, later, RAVAGE LEAGUE.
+At the end of the match they go to every client for the scoreboard, and to `data/matches/<name>.json`, named like the demo. Each player in the file has `"forfeited"`: `true` if they left before the match ended. The player who stayed won, whatever the frags say. That file is meant for tools and, later, RAVAGE LEAGUE.
 
 `set rv_warmup 0` skips warmup and the countdown: the match runs from the map start.
 

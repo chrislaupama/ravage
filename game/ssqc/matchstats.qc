@@ -40,6 +40,38 @@ void(entity e) MatchStats_Reset =
 		e.rv_stat[i] = 0;
 };
 
+// From ClientDisconnect. The engine is about to reuse or clear the player's
+// entity, so a "leaver" entity keeps their statistics for the end of the
+// match. Without warmup nobody forfeits: the match just goes on.
+void(entity p) MatchStats_Leave =
+{
+	local entity leaver;
+	local float i;
+
+	if (p.classname != "player" || !MatchStats_Counting() || !autocvar_rv_warmup)
+		return;
+	leaver = spawn();
+	leaver.classname = "leaver";
+	leaver.owner = p;
+	leaver.netname = strzone(p.netname);
+	for (i = 0; i < MS_COUNT; i = i + 1)
+		leaver.rv_stat[i] = p.rv_stat[i];
+	leaver.rv_stat[MS_FORFEIT] = 1;
+};
+
+// Steps through everyone who played the match, from world back to world:
+// the players still here, then those who left.
+entity(entity p) MatchStats_Next =
+{
+	if (p.classname != "leaver")
+	{
+		p = find(p, classname, "player");
+		if (p)
+			return p;
+	}
+	return find(p, classname, "leaver");
+};
+
 // Before and after the weapon code fires a shot.
 void(float wep) MatchStats_FireStart =
 {
@@ -239,10 +271,11 @@ void() MatchStats_WriteFile =
 	fputs(f, "  \"demo\": \"", stats_recording ? strcat("demos/", stats_name, ".mvd") : "", "\",\n");
 	fputs(f, "  \"players\": [\n");
 	first = TRUE;
-	for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
+	for (p = MatchStats_Next(world); p; p = MatchStats_Next(p))
 	{
 		fputs(f, first ? "" : ",\n", "    {\n      \"name\": \"", MatchStats_JSON(p.netname), "\",\n");
 		first = FALSE;
+		fputs(f, "      \"forfeited\": ", p.rv_stat[MS_FORFEIT] ? "true" : "false", ",\n");
 		MatchStats_WriteValue(f, "frags", p.rv_stat[MS_FRAGS], TRUE);
 		MatchStats_WriteValue(f, "deaths", p.rv_stat[MS_DEATHS], TRUE);
 		MatchStats_WriteValue(f, "damage_dealt", p.rv_stat[MS_DAMAGE_DEALT], TRUE);
@@ -269,20 +302,25 @@ void() MatchStats_EndMatch =
 
 	duration = rint(time - rv_match_start);
 	count = 0;
-	for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
+	for (p = MatchStats_Next(world); p; p = MatchStats_Next(p))
 		count = count + 1;
 	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
 	WriteByte(MSG_MULTICAST, EV_MATCH_STATS);
 	WriteByte(MSG_MULTICAST, count);
-	for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
+	for (p = MatchStats_Next(world); p; p = MatchStats_Next(p))
 	{
 		p.rv_stat[MS_DURATION] = duration;
-		WriteByte(MSG_MULTICAST, num_for_edict(p) - 1);
+		WriteByte(MSG_MULTICAST, num_for_edict(p.classname == "leaver" ? p.owner : p) - 1);
 		for (i = 0; i < MS_COUNT; i = i + 1)
 			WriteShort(MSG_MULTICAST, p.rv_stat[i]);
 	}
 	multicast('0 0 0', MULTICAST_ALL_R);
 	MatchStats_WriteFile();
+	while ((p = find(world, classname, "leaver")))
+	{
+		strunzone(p.netname);
+		remove(p);
+	}
 };
 
 // A few seconds into the scoreboard, so the demo shows it.

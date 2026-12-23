@@ -488,7 +488,54 @@ void() GameTest_FragLimitTie =
 // A forfeited match keeps both players' statistics.
 void() GameTest_Forfeit =
 {
-	GameTest_Fail("not written");
+	local filestream f;
+	local string line, text;
+
+	switch (gt_step)
+	{
+	case 0:
+		GameTest_ReadyUp();
+		GameTest_Step(1);
+		return;
+	case 1:	// beta leaves while ahead
+		if (rv_match_state != MATCH_PLAYING)
+			return;
+		Rules_Frag(gt_b, gt_a);
+		dropclient(gt_b);
+		GameTest_Step(2);
+		return;
+	case 3:	// both leave at once, in overtime
+		gt_b = GameTest_Bot("beta");
+		rv_intermission = 0;
+		rv_match_state = MATCH_OVERTIME;
+		MatchStats_StartMatch();
+		dropclient(gt_a);
+		dropclient(gt_b);
+		GameTest_Step(4);
+		return;
+	}
+
+	// Steps 2 and 4: check the match's file once the match is over.
+	if (rv_match_state != MATCH_OVER)
+		return;
+	f = fopen(strcat("matches/", stats_name, ".json"), FILE_READ);
+	text = "";
+	while ((line = fgets(f)))
+		text = strcat(text, line);
+	fclose(f);
+	if (strstrofs(text, "\"name\": \"alpha\"") < 0 || strstrofs(text, "\"name\": \"beta\"") < 0)
+		GameTest_Fail(strcat("a player is missing from the statistics: ", text));
+	else if (gt_step == 2)
+	{
+		if (strstrofs(text, "\"name\": \"alpha\",      \"forfeited\": false,      \"frags\": 0,      \"deaths\": 1") < 0
+			|| strstrofs(text, "\"name\": \"beta\",      \"forfeited\": true,      \"frags\": 1") < 0)
+			GameTest_Fail(strcat("beta's forfeit is wrong: ", text));
+		GameTest_Step(3);
+	}
+	else if (strstrofs(text, "\"forfeited\": false") >= 0)
+		GameTest_Fail(strcat("both players forfeited: ", text));
+	else
+		GameTest_Pass();
 };
 
 // The server recovers when everyone leaves after a match.

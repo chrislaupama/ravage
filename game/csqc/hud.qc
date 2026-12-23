@@ -223,7 +223,8 @@ void(vector screen) Hud_Scoreboard =
 		Hud_Text(pos, "YOU WIN BY FORFEIT", 10 * u, HUD_WHITE, 0.5);
 		pos_y = pos_y + 18 * u;
 	}
-	else if (!isdemo() && !getplayerkeyfloat(player_localnum, "*spectator") && Hud_OpponentFrags() > -100000)
+	// Someone who joined after the match has no statistics, and no result.
+	else if (ms_players && !isdemo() && !getplayerkeyfloat(player_localnum, "*spectator") && Hud_OpponentFrags() > -100000)
 	{
 		Hud_Text(pos, frags > Hud_OpponentFrags() ? "YOU WIN" : frags < Hud_OpponentFrags() ? "YOU LOSE" : "DRAW",
 			10 * u, HUD_WHITE, 0.5);
@@ -255,6 +256,8 @@ void(vector screen) Hud_Scoreboard =
 		pos_y = pos_y + 18 * u;
 	}
 	Hud_MatchStats(pos + [0, 8 * u]);
+	Hud_Text([screen_x * 0.5, screen_y - 20 * u], strcat("NEXT MATCH IN ", Hud_Clock(PlayerStat(STAT_RV_MATCH_TIME) - time),
+		getplayerkeyfloat(player_localnum, "*spectator") ? "" : ", OR PRESS FIRE"), 9 * u, HUD_WHITE, 0.5);
 };
 
 void(vector screen) Hud_Draw =

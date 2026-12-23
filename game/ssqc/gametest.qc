@@ -538,10 +538,62 @@ void() GameTest_Forfeit =
 		GameTest_Pass();
 };
 
-// The server recovers when everyone leaves after a match.
+// The server recovers when everyone leaves after a match, by restarting the
+// map. rv_gametest_restarted carries the test over the restart.
 void() GameTest_MatchOver =
 {
-	GameTest_Fail("not written");
+	local entity spot;
+
+	if (gt_step == 0 && cvar("rv_gametest_restarted"))
+	{
+		if (rv_match_state == MATCH_WARMUP)
+			GameTest_Pass();
+		else
+			GameTest_Fail("the restarted map is not in warmup");
+		return;
+	}
+	spot = find(world, classname, "info_player_deathmatch");
+	switch (gt_step)
+	{
+	case 0:	// without a camera, a spawn point stands in
+		remove(find(world, classname, "info_intermission"));
+		GameTest_ReadyUp();
+		GameTest_Step(1);
+		return;
+	case 1:	// alpha leaves mid-match
+		if (rv_match_state != MATCH_PLAYING)
+			return;
+		dropclient(gt_a);
+		GameTest_Step(2);
+		return;
+	case 2:
+		if (rv_match_state != MATCH_OVER)
+			return;
+		if (gt_b.v_angle != spot.angles)
+			GameTest_Fail(strcat("the camera faces ", vtos(gt_b.v_angle), ", not along its spawn point"));
+		GameTest_Step(3);
+		return;
+	case 3:	// someone else joins during the scoreboard
+		if (GameTest_Since() < 1)
+			return;
+		gt_a = GameTest_Bot("late");
+		if (gt_a.origin != spot.origin || gt_a.movetype != MOVETYPE_NONE || gt_a.modelindex)
+			GameTest_Fail("a player who joined during the scoreboard is in the arena");
+		GameTest_Step(4);
+		return;
+	case 4:	// and everyone leaves
+		if (GameTest_Since() < 1)
+			return;
+		localcmd("set rv_gametest_restarted 1\n");
+		dropclient(gt_a);
+		dropclient(gt_b);
+		GameTest_Step(5);
+		return;
+	case 5:
+		if (GameTest_Since() > 8)
+			GameTest_Fail("the server is stuck on the scoreboard");
+		return;
+	}
 };
 
 // The statistics file is valid JSON and names the demo that was recorded.

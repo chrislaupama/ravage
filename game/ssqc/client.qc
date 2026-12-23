@@ -107,6 +107,9 @@ void() PutClientInServer =
 	setsize(self, VEC_HULL_MIN, VEC_HULL_MAX);
 	setorigin(self, spot.origin + '0 0 1');
 	self.rv_spawn_origin = self.origin;
+
+	if (rv_intermission)
+		Rules_JoinIntermission();
 };
 
 void() PlayerPreThink =

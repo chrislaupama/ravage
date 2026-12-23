@@ -12,7 +12,7 @@ const float STAT_RV_FIRE_TIME = 36;		// server time of the last shot, for recoil
 const float STAT_RV_AMMO = 37;			// first of WEP_COUNT ammo stats, one per weapon
 const float STAT_RV_READY = 43;			// this player has readied up
 const float STAT_RV_MATCH_STATE = 44;	// MATCH_ state, the same for everyone
-const float STAT_RV_MATCH_TIME = 45;	// server time the countdown or match clock runs out, 0 for none
+const float STAT_RV_MATCH_TIME = 45;	// server time the countdown, match clock or scoreboard runs out, 0 for none
 const float STAT_RV_MATCH_START = 46;	// server time the match started
 const float STAT_RV_READY_COUNT = 47;	// players ready, during warmup
 const float STAT_RV_PLAYERS = 48;		// players in the game (not spectators)
@@ -25,6 +25,7 @@ const float MATCH_OVERTIME = 3;		// a limit was reached with the scores tied: ne
 const float MATCH_OVER = 4;			// intermission
 const float MATCH_PLAYERS = 2;		// a Duel is one on one
 const float MATCH_COUNTDOWN_TIME = 5;
+const float MATCH_OVER_TIME = 30;	// the scoreboard stays up this long at most
 
 // Post-match statistics (game/ssqc/matchstats.qc). The server counts them
 // from game events while a match is on, and at the end sends every

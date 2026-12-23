@@ -15,10 +15,10 @@ float() Watching =
 };
 
 // The player whose view and HUD are shown: yourself, or while watching,
-// the player the view follows.
+// the player the view follows. The engine may still name one who has left.
 float() PlayerWatched =
 {
-	if (Watching() && player_localentnum > 0)
+	if (Watching() && player_localentnum > 0 && getplayerkeyvalue(player_localentnum - 1, "name") != "")
 		return player_localentnum - 1;
 	return player_localnum;
 };
@@ -42,7 +42,7 @@ float(float stat) PlayerStat =
 	// The match state is the same for everyone, so in free flight any
 	// player's will do.
 	if (!PlayerShown() && stat >= STAT_RV_MATCH_STATE)
-		for (p = 0; p < 31 && getplayerkeyvalue(p, "name") == ""; p = p + 1)
+		for (p = 0; p < 31 && (getplayerkeyvalue(p, "name") == "" || getplayerkeyfloat(p, "*spectator")); p = p + 1)
 			;
 	return getplayerstat(p, stat, EV_FLOAT);
 };

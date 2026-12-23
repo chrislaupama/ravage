@@ -31,6 +31,7 @@ FTEQCC="$bin/fteqcc" ERICW_TOOLS="$tools" "$root/tools/build-game-data.sh" "$bas
 # Each server gets its own game folder, for the match files it writes, and
 # port. sv_maxtic makes it tick as often as with clients connected.
 port=$((28000 + $$ % 900))
+pids=
 for name; do
 	port=$((port + 1))
 	mkdir -p "$base/$name"
@@ -38,15 +39,22 @@ for name; do
 	timeout 60 "$bin/ravage-sv" -basedir "$base/$name" -nohome +set sys_colorconsole 0 \
 		+set sv_port "$port" +set sv_maxtic 0.0139 +set rv_gametest "$name" \
 		+map duel_graybox > "$base/$name.log" 2>&1 </dev/null &
+	pids="$pids $!"
 done
-wait
 
+# A case passes if it says so and its server then exits cleanly.
 fail=0
 for name; do
-	if grep -a "^RAVAGE gametest: ok $name\$" "$base/$name.log"; then
+	pid=${pids# }
+	pid=${pid%% *}
+	pids=${pids# }
+	pids=${pids#"$pid"}
+	status=0
+	wait "$pid" || status=$?
+	if [ "$status" -eq 0 ] && grep -a "^RAVAGE gametest: ok $name\$" "$base/$name.log"; then
 		continue
 	fi
-	echo "FAIL $name"
+	echo "FAIL $name (server exit status $status)"
 	cat "$base/$name.log"
 	fail=1
 done

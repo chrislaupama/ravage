@@ -19,6 +19,7 @@
 */
 
 .float rv_stat[MS_COUNT];
+.float rv_in_match;			// on a player: they are playing the match, so it counts them
 .float rv_weapon;			// on a projectile: the WEP_ that fired it
 .float rv_hit;				// on a projectile: it has already counted a hit
 float stats_firing;			// WEP_ being fired right now, for hitscan hits
@@ -40,23 +41,33 @@ void(entity e) MatchStats_Reset =
 		e.rv_stat[i] = 0;
 };
 
+// From ClientConnect. A Duel is between the players who started it: whoever
+// takes the place of one who left waits for the next. Without warmup anyone
+// can join in.
+void(entity p) MatchStats_Join =
+{
+	MatchStats_Reset(p);
+	p.rv_in_match = (MatchStats_Counting() && !autocvar_rv_warmup);
+};
+
 // From ClientDisconnect. The engine is about to reuse or clear the player's
 // entity, so a "leaver" entity keeps their statistics for the end of the
-// match. Without warmup nobody forfeits: the match just goes on.
+// match. Without warmup that is no forfeit: the match just goes on.
 void(entity p) MatchStats_Leave =
 {
 	local entity leaver;
 	local float i;
 
-	if (p.classname != "player" || !MatchStats_Counting() || !autocvar_rv_warmup)
+	if (!p.rv_in_match || !MatchStats_Counting())
 		return;
+	p.rv_in_match = FALSE;
 	leaver = spawn();
 	leaver.classname = "leaver";
 	leaver.owner = p;
 	leaver.netname = strzone(p.netname);
 	for (i = 0; i < MS_COUNT; i = i + 1)
 		leaver.rv_stat[i] = p.rv_stat[i];
-	leaver.rv_stat[MS_FORFEIT] = 1;
+	leaver.rv_stat[MS_FORFEIT] = autocvar_rv_warmup != 0;
 };
 
 // Steps through everyone who played the match, from world back to world:
@@ -65,9 +76,9 @@ entity(entity p) MatchStats_Next =
 {
 	if (p.classname != "leaver")
 	{
-		p = find(p, classname, "player");
-		if (p)
-			return p;
+		while ((p = find(p, classname, "player")))
+			if (p.rv_in_match)
+				return p;
 	}
 	return find(p, classname, "leaver");
 };
@@ -231,6 +242,7 @@ void() MatchStats_StartMatch =
 	for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
 	{
 		MatchStats_Reset(p);
+		p.rv_in_match = TRUE;
 		name = MatchStats_FileName(p.netname, 12, "");
 		players = strcat(players, players == "" ? "" : "-", name == "" ? "player" : name);
 	}
@@ -294,6 +306,13 @@ void() MatchStats_WriteFile =
 	print("RAVAGE: match statistics in data/matches/", stats_name, ".json\n");
 };
 
+// Whether the scoreboard shows p, from MatchStats_Next. Without warmup
+// players come and go, and those who left are only in the file.
+float(entity p) MatchStats_OnScoreboard =
+{
+	return p.classname == "player" || p.rv_stat[MS_FORFEIT];
+};
+
 // The match is over: send everyone the statistics and save them.
 void() MatchStats_EndMatch =
 {
@@ -303,12 +322,15 @@ void() MatchStats_EndMatch =
 	duration = rint(time - rv_match_start);
 	count = 0;
 	for (p = MatchStats_Next(world); p; p = MatchStats_Next(p))
-		count = count + 1;
+		if (MatchStats_OnScoreboard(p))
+			count = count + 1;
 	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
 	WriteByte(MSG_MULTICAST, EV_MATCH_STATS);
 	WriteByte(MSG_MULTICAST, count);
 	for (p = MatchStats_Next(world); p; p = MatchStats_Next(p))
 	{
+		if (!MatchStats_OnScoreboard(p))
+			continue;
 		p.rv_stat[MS_DURATION] = duration;
 		WriteByte(MSG_MULTICAST, num_for_edict(p.classname == "leaver" ? p.owner : p) - 1);
 		for (i = 0; i < MS_COUNT; i = i + 1)

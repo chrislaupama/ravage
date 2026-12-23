@@ -27,6 +27,11 @@ if [ ! -x "$tools/qbsp" ]; then
 	exit 77
 fi
 
+if [ -n "${CI:-}" ] && ! command -v Xvfb > /dev/null; then
+	echo "FAIL Xvfb not found"
+	exit 1
+fi
+
 base=$(mktemp -d)
 pids=
 xvfb=
@@ -58,13 +63,13 @@ client() { # name extra-commands...
 	pids="$pids $!"
 }
 # "+forward" on the command line is not a command, so exec it from a cfg.
-# Once in the game it also holds and releases the scoreboard key;
-# rv_hudtest shows the client game code was running by then.
+# Once in the game it also holds and releases the scoreboard key.
 cat > "$base/base/runner.cfg" <<EOF
 +forward
 in 12 +showscores
-in 13 -showscores
 in 13 rv_hudtest
+in 14 -showscores
+in 15 rv_hudtest
 EOF
 sleep 1
 client target
@@ -72,9 +77,6 @@ client runner +exec runner.cfg
 if command -v Xvfb > /dev/null; then
 	Xvfb -displayfd 3 -screen 0 320x240x24 3> "$base/display" 2> /dev/null &
 	xvfb=$!
-elif [ -n "${CI:-}" ]; then
-	echo "FAIL Xvfb not found"
-	exit 1
 fi
 # Both player slots are taken, so this one spectates.
 sleep 2
@@ -108,8 +110,12 @@ if [ "$hud" != "RAVAGE hudtest: player=target health=100 armor=0 weapon=2 ammo=1
 	echo "FAIL client HUD stats are wrong"
 	fail=1
 fi
-if ! grep -aq "RAVAGE hudtest:" "$base/runner.log" || grep -aq 'Unknown command "[+-]showscores' "$base/runner.log"; then
-	echo "FAIL the client did not take +showscores and -showscores"
+scores=$(grep -ao "RAVAGE hudtest:.*" "$base/runner.log" | sed 's/player=.*/player/' || true)
+if [ "$scores" != "RAVAGE hudtest: scores shown
+RAVAGE hudtest: player
+RAVAGE hudtest: player" ]; then
+	printf '%s\n' "$scores"
+	echo "FAIL the scores are not shown just while +showscores is held"
 	fail=1
 fi
 # The spectator's HUD shows the same while it follows the target, and

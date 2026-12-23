@@ -103,11 +103,24 @@ void() Rules_StartIntermission =
 	Rules_ShowScoreboard(MSG_ALL);
 };
 
+// Whether the match can't go on because someone left. Another player may
+// already have their place. Without warmup a match goes on with one player,
+// but not with none: it would record an empty arena for ever.
+float() Rules_Abandoned =
+{
+	if (!autocvar_rv_warmup)
+		return !rv_players;
+	return rv_players < MATCH_PLAYERS || find(world, classname, "leaver");
+};
+
 // A player left mid-match: whoever is still here wins.
 void() Rules_Forfeit =
 {
-	if (rv_players)
-		bprint(PRINT_HIGH, find(world, classname, "player").netname, " wins by forfeit\n");
+	local entity winner;
+
+	winner = MatchStats_Next(world);
+	if (winner.classname == "player")
+		bprint(PRINT_HIGH, winner.netname, " wins by forfeit\n");
 	Rules_StartIntermission();
 };
 
@@ -236,9 +249,7 @@ void() Rules_Frame =
 		return;
 
 	case MATCH_PLAYING:
-		// Without warmup a match goes on with one player, but not with none:
-		// it would record an empty arena for ever.
-		if (rv_players < (autocvar_rv_warmup ? MATCH_PLAYERS : 1))
+		if (Rules_Abandoned())
 		{
 			Rules_Forfeit();
 			return;
@@ -260,7 +271,7 @@ void() Rules_Frame =
 		return;
 
 	case MATCH_OVERTIME:
-		if (rv_players < (autocvar_rv_warmup ? MATCH_PLAYERS : 1))
+		if (Rules_Abandoned())
 		{
 			Rules_Forfeit();
 			return;

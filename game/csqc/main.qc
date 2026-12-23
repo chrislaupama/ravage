@@ -29,6 +29,8 @@ float(string cmd) CSQC_ConsoleCommand =
 	}
 	if (argv(0) != "rv_hudtest")
 		return FALSE;
+	if (hud_showscores)
+		print("RAVAGE hudtest: scores shown\n");
 	wep = PlayerStat(STAT_RV_WEAPON);
 	if (!PlayerShown())
 		print("RAVAGE hudtest: free flight\n");

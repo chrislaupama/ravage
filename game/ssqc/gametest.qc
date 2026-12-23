@@ -485,11 +485,13 @@ void() GameTest_FragLimitTie =
 	}
 };
 
-// A forfeited match keeps both players' statistics.
+// A forfeited match keeps both players' statistics, and so does one without
+// warmup that everyone leaves.
 void() GameTest_Forfeit =
 {
 	local filestream f;
 	local string line, text;
+	local entity oldself;
 
 	switch (gt_step)
 	{
@@ -497,25 +499,39 @@ void() GameTest_Forfeit =
 		GameTest_ReadyUp();
 		GameTest_Step(1);
 		return;
-	case 1:	// beta leaves while ahead
+	case 1:	// beta leaves while ahead, and gamma has the slot by the next frame
 		if (rv_match_state != MATCH_PLAYING)
 			return;
 		Rules_Frag(gt_b, gt_a);
-		dropclient(gt_b);
+		oldself = self;
+		self = gt_b;
+		ClientDisconnect();
+		gt_b.netname = "gamma";
+		ClientConnect();
+		PutClientInServer();
+		self = oldself;
 		GameTest_Step(2);
 		return;
 	case 3:	// both leave at once, in overtime
-		gt_b = GameTest_Bot("beta");
+	case 5:	// and without warmup
+		if (gt_step == 5)
+		{
+			cvar_set("rv_warmup", "0");
+			gt_a = GameTest_Bot("alpha");
+			gt_b = GameTest_Bot("beta");
+		}
+		else
+			forceinfokey(gt_b, "name", "beta");
 		rv_intermission = 0;
 		rv_match_state = MATCH_OVERTIME;
 		MatchStats_StartMatch();
 		dropclient(gt_a);
 		dropclient(gt_b);
-		GameTest_Step(4);
+		GameTest_Step(gt_step + 1);
 		return;
 	}
 
-	// Steps 2 and 4: check the match's file once the match is over.
+	// Steps 2, 4 and 6: check the match's file once the match is over.
 	if (rv_match_state != MATCH_OVER)
 		return;
 	f = fopen(strcat("matches/", stats_name, ".json"), FILE_READ);
@@ -528,12 +544,15 @@ void() GameTest_Forfeit =
 	else if (gt_step == 2)
 	{
 		if (strstrofs(text, "\"name\": \"alpha\",      \"forfeited\": false,      \"frags\": 0,      \"deaths\": 1") < 0
-			|| strstrofs(text, "\"name\": \"beta\",      \"forfeited\": true,      \"frags\": 1") < 0)
+			|| strstrofs(text, "\"name\": \"beta\",      \"forfeited\": true,      \"frags\": 1") < 0
+			|| strstrofs(text, "gamma") >= 0)
 			GameTest_Fail(strcat("beta's forfeit is wrong: ", text));
 		GameTest_Step(3);
 	}
-	else if (strstrofs(text, "\"forfeited\": false") >= 0)
-		GameTest_Fail(strcat("both players forfeited: ", text));
+	else if (strstrofs(text, gt_step == 4 ? "\"forfeited\": false" : "\"forfeited\": true") >= 0)
+		GameTest_Fail(strcat("the wrong players forfeited: ", text));
+	else if (gt_step == 4)
+		GameTest_Step(5);
 	else
 		GameTest_Pass();
 };

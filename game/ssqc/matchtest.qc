@@ -180,7 +180,7 @@ void() MatchTest_Frame =
 			return;
 		if (mt_item.solid == SOLID_TRIGGER)
 			MatchTest_Fail("pickups", "mega health was not picked up");
-		else if (mt_target.health < 199)
+		else if (mt_target.health < 200)
 			MatchTest_Fail("pickups", strcat("mega health gave ", ftos(mt_target.health), " health"));
 		mt_item = find(world, classname, "weapon_rocketlauncher");
 		setorigin(mt_target, mt_item.origin + '0 0 25');

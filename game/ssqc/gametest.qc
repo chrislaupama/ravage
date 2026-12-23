@@ -125,7 +125,57 @@ void() GameTest_EmptyWeapon =
 // Mega health gives its full 100 before it starts ticking down.
 void() GameTest_Mega =
 {
-	GameTest_Fail("not written");
+	local entity item, oldself;
+
+	switch (gt_step)
+	{
+	case 0:	// stand on it at 100 health
+		GameTest_FaceOff(300);
+		item = find(world, classname, "item_health_mega");
+		setorigin(gt_a, item.origin + '0 0 25');
+		GameTest_Step(1);
+		return;
+
+	case 1:	// picked up: the whole 100 is there
+		if (gt_a.health == 100 && GameTest_Since() < 2)
+			return;
+		if (gt_a.health != 200)
+			GameTest_Fail(strcat("health is ", ftos(gt_a.health), " after the pickup"));
+		GameTest_Step(2);
+		return;
+
+	case 2:	// and stays for a second
+		if (GameTest_Since() < 0.9)
+		{
+			if (gt_a.health != 200)
+				GameTest_Fail(strcat("ticked down after ", ftos(GameTest_Since()), " seconds"));
+			return;
+		}
+		if (GameTest_Since() < 1.1)
+			return;
+		if (gt_a.health != 199)
+			GameTest_Fail(strcat("health is ", ftos(gt_a.health), " after a second"));
+		// Half way to the next tick, pick up more. The map has no small
+		// health, so make one.
+		if (GameTest_Since() < 1.5)
+			return;
+		gt_a.health = 150;
+		oldself = self;
+		self = spawn();
+		setorigin(self, gt_a.origin);
+		item_health_small();
+		self = oldself;
+		GameTest_Step(3);
+		return;
+
+	case 3:	// the next tick is still on time
+		if (GameTest_Since() < 0.7)
+			return;
+		if (gt_a.health != 154)
+			GameTest_Fail(strcat("health is ", ftos(gt_a.health), " after picking up 5 at 150"));
+		GameTest_Pass();
+		return;
+	}
 };
 
 // Two players never end up inside each other at a teleporter's exit.

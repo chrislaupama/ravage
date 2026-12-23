@@ -77,6 +77,7 @@ void() PutClientInServer =
 	self.classname = "player";
 	self.health = 100;
 	self.max_health = 100;
+	self.rv_mega_decay = time + 1;
 	self.armorvalue = 0;
 	self.armortype = 0;
 	self.takedamage = DAMAGE_AIM;
@@ -132,8 +133,11 @@ void() PlayerPostThink =
 		W_Frame();
 	Player_Animate();
 
-	// Health over 100 ticks down by one per second.
-	if (self.health > self.max_health && time >= self.rv_mega_decay)
+	// Health over 100 ticks down by one per second. The first second starts
+	// when health goes over 100, and more pickups don't start it again.
+	if (self.health <= self.max_health)
+		self.rv_mega_decay = time + 1;
+	else if (time >= self.rv_mega_decay)
 	{
 		self.health = self.health - 1;
 		self.rv_mega_decay = time + 1;

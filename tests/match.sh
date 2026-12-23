@@ -53,7 +53,14 @@ client() { # name extra-commands...
 	pids="$pids $!"
 }
 # "+forward" on the command line is not a command, so exec it from a cfg.
-echo "+forward" > "$base/base/runner.cfg"
+# Once in the game it also holds and releases the scoreboard key;
+# rv_hudtest shows the client game code was running by then.
+cat > "$base/base/runner.cfg" <<EOF
++forward
+in 12 +showscores
+in 13 -showscores
+in 13 rv_hudtest
+EOF
 sleep 1
 client target
 client runner +exec runner.cfg
@@ -81,6 +88,10 @@ hud=$(grep -a "RAVAGE hudtest:" "$base/target.log" || true)
 printf '%s\n' "${hud:-RAVAGE hudtest: no output}"
 if [ "$hud" != "RAVAGE hudtest: health=100 armor=0 weapon=2 ammo=100" ]; then
 	echo "FAIL client HUD stats are wrong"
+	fail=1
+fi
+if ! grep -aq "RAVAGE hudtest:" "$base/runner.log" || grep -aq 'Unknown command "[+-]showscores' "$base/runner.log"; then
+	echo "FAIL the client did not take +showscores and -showscores"
 	fail=1
 fi
 if ! grep -q "watcher is spectating" "$base/server.log"; then

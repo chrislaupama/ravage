@@ -6,6 +6,8 @@ void(float apilevel, string enginename, float engineversion) CSQC_Init =
 {
 	View_Init();
 	Hud_Init();
+	registercommand("+showscores", "Show the scores while held");
+	registercommand("-showscores");
 	registercommand("rv_hudtest", "Print the stats the HUD shows (used by tests/match.sh)");
 	registercommand("rv_framebench", "rv_framebench <frames> [players]: time whole frames while turning the view, optionally among running player models (used by tools/bench-map.sh)");
 };
@@ -15,6 +17,11 @@ float(string cmd) CSQC_ConsoleCommand =
 	local float wep;
 
 	tokenize(cmd);
+	if (argv(0) == "+showscores" || argv(0) == "-showscores")
+	{
+		hud_showscores = argv(0) == "+showscores";
+		return TRUE;
+	}
 	if (argv(0) == "rv_framebench")
 	{
 		View_StartBench(stof(argv(1)), stof(argv(2)));
@@ -32,6 +39,7 @@ void(float vwidth, float vheight, float notmenu) CSQC_UpdateView =
 {
 	View_Draw();
 	Hud_Draw([vwidth, vheight]);
+	Hud_LiveScores([vwidth, vheight]);
 	Hud_Announcer();
 };
 

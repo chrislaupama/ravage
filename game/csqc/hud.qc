@@ -223,12 +223,13 @@ void() Hud_Init =
 	precache_sound("announcer/fight.wav");
 };
 
+vector(vector pos, float show_ping) Hud_PlayerRows;
+
 // Every player and their frags, most first.
 void(vector screen) Hud_Scoreboard =
 {
 	local float u = hud_unit;
-	local float i, best, best_frags, frags, rows;
-	local float shown[32];
+	local float frags;
 	local vector pos;
 
 	pos = [screen_x * 0.5, ms_players ? 40 * u : screen_y * 0.3];
@@ -250,6 +251,20 @@ void(vector screen) Hud_Scoreboard =
 	}
 	else
 		pos_y = pos_y + 8 * u;
+	pos = Hud_PlayerRows(pos, FALSE);
+	Hud_MatchStats(pos + [0, 8 * u]);
+	Hud_Text([screen_x * 0.5, screen_y - 20 * u], strcat("NEXT MATCH IN ", Hud_Clock(PlayerStat(STAT_RV_MATCH_TIME) - time),
+		getplayerkeyfloat(player_localnum, "*spectator") ? "" : ", OR PRESS FIRE"), 9 * u, HUD_WHITE, 0.5);
+};
+
+// A row for every player with their frags, most first, and their ping if
+// asked. Returns the position below the last row.
+vector(vector pos, float show_ping) Hud_PlayerRows =
+{
+	local float u = hud_unit;
+	local float i, best, best_frags, frags, rows;
+	local float shown[32];
+
 	for (rows = 0; rows < min(maxclients, 32); rows = rows + 1)
 	{
 		best = -1;
@@ -269,13 +284,34 @@ void(vector screen) Hud_Scoreboard =
 			break;
 		shown[best] = TRUE;
 		Hud_Panel(pos - [110 * u, 2 * u], [220 * u, 16 * u]);
-		Hud_Text(pos - [102 * u, 0], Hud_PlayerName(best, 11 * u, 160 * u), 11 * u, best == PlayerWatched() ? HUD_ACCENT : HUD_WHITE, 0);
+		// A long name is cut before it runs into the ping or the frags.
+		Hud_Text(pos - [102 * u, 0], Hud_PlayerName(best, 11 * u, (show_ping ? 130 : 160) * u), 11 * u,
+			best == PlayerWatched() ? HUD_ACCENT : HUD_WHITE, 0);
+		if (show_ping)
+			Hud_Text(pos + [58 * u, 2 * u], getplayerkeyvalue(best, "ping"), 7 * u, HUD_LABEL, 1);
 		Hud_Text(pos + [102 * u, 0], ftos(best_frags), 11 * u, HUD_WHITE, 1);
 		pos_y = pos_y + 18 * u;
 	}
-	Hud_MatchStats(pos + [0, 8 * u]);
-	Hud_Text([screen_x * 0.5, screen_y - 20 * u], strcat("NEXT MATCH IN ", Hud_Clock(PlayerStat(STAT_RV_MATCH_TIME) - time),
-		getplayerkeyfloat(player_localnum, "*spectator") ? "" : ", OR PRESS FIRE"), 9 * u, HUD_WHITE, 0.5);
+	return pos;
+};
+
+// The scores during play, while +showscores is held. Low enough to leave
+// the crosshair and the match messages clear. Map changes reload the
+// client game code, so a key released during one can't leave this set.
+float hud_showscores;
+void(vector screen) Hud_LiveScores =
+{
+	local float u = hud_unit;
+	local vector pos;
+
+	if (!hud_showscores || intermission)
+		return;
+	pos = [screen_x * 0.5, screen_y * 0.55];
+	Hud_Panel(pos - [110 * u, 2 * u], [220 * u, 11 * u]);
+	Hud_Text(pos - [102 * u, 0], "PLAYER", 7 * u, HUD_LABEL, 0);
+	Hud_Text(pos + [58 * u, 0], "PING", 7 * u, HUD_LABEL, 1);
+	Hud_Text(pos + [102 * u, 0], "FRAGS", 7 * u, HUD_LABEL, 1);
+	Hud_PlayerRows(pos + [0, 13 * u], TRUE);
 };
 
 void(vector screen) Hud_Draw =

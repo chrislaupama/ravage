@@ -55,7 +55,7 @@ string(float i) MatchStats_Heading =
 {
 	if (ms_values[i * MS_COUNT + MS_FORFEIT])
 		return "FORFEITED";
-	return getplayerkeyvalue(ms_player[i], "name");
+	return Hud_PlayerName(ms_player[i], 7 * hud_unit, 88 * hud_unit);
 };
 
 void() CSQC_Parse_Event =
@@ -81,10 +81,10 @@ void(vector pos, string label, string a, string b) MatchStats_Row =
 {
 	local float u = hud_unit;
 
-	Hud_Text(pos - [125 * u, 0], label, 7 * u, HUD_LABEL, 0);
+	Hud_Text(pos - [163 * u, 0], label, 7 * u, HUD_LABEL, 0);
 	Hud_Text(pos + [55 * u, 0], a, 7 * u, HUD_WHITE, 1);
 	if (ms_players > 1)
-		Hud_Text(pos + [125 * u, 0], b, 7 * u, HUD_WHITE, 1);
+		Hud_Text(pos + [163 * u, 0], b, 7 * u, HUD_WHITE, 1);
 };
 
 void(vector pos, string label, float k) MatchStats_ValueRow =
@@ -105,11 +105,11 @@ void(vector pos) Hud_MatchStats =
 		if (ms_values[MS_SHOTS + wep - 1] || ms_values[MS_COUNT + MS_SHOTS + wep - 1])
 			rows = rows + 1;
 	// Darker than other panels: it is a lot of small text.
-	drawfill(pos - [132 * u, 5 * u], [264 * u, (rows * 10 + 20) * u], HUD_PANEL, 0.85);
-	Hud_Text(pos - [125 * u, 0], sprintf("MATCH STATS  %s", Hud_Clock(ms_values[MS_DURATION])), 7 * u, HUD_ACCENT, 0);
+	drawfill(pos - [170 * u, 5 * u], [340 * u, (rows * 10 + 20) * u], HUD_PANEL, 0.85);
+	Hud_Text(pos - [163 * u, 0], sprintf("MATCH STATS  %s", Hud_Clock(ms_values[MS_DURATION])), 7 * u, HUD_ACCENT, 0);
 	Hud_Text(pos + [55 * u, 0], MatchStats_Heading(0), 7 * u, HUD_ACCENT, 1);
 	if (ms_players > 1)
-		Hud_Text(pos + [125 * u, 0], MatchStats_Heading(1), 7 * u, HUD_ACCENT, 1);
+		Hud_Text(pos + [163 * u, 0], MatchStats_Heading(1), 7 * u, HUD_ACCENT, 1);
 	pos_y = pos_y + 14 * u;
 	MatchStats_ValueRow(pos, "Frags", MS_FRAGS);
 	pos_y = pos_y + 10 * u;

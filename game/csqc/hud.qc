@@ -22,8 +22,22 @@ void(vector pos, vector size) Hud_Panel =
 // Text of the given height. align 0 is left, 1 right, 0.5 centred.
 void(vector pos, string text, float height, vector rgb, float align) Hud_Text =
 {
-	pos_x = pos_x - stringwidth(text, FALSE, [height, height]) * align;
+	// Colour codes in player names are not drawn, so TRUE leaves them out.
+	pos_x = pos_x - stringwidth(text, TRUE, [height, height]) * align;
 	drawstring(pos, text, [height, height], rgb, 1);
+};
+
+// A player's name, cut short with ".." if it is wider than width at the
+// given text height.
+string(float player, float height, float width) Hud_PlayerName =
+{
+	local string name, cut;
+	local float len;
+
+	name = cut = getplayerkeyvalue(player, "name");
+	for (len = strlen(name) - 1; len > 0 && stringwidth(cut, TRUE, [height, height]) > width; len = len - 1)
+		cut = strcat(substring(name, 0, len), "..");
+	return cut;
 };
 
 // A label above a big number, as in "HEALTH 100".
@@ -74,6 +88,10 @@ void(vector screen) Hud_WeaponBar =
 	items = PlayerStat(STAT_RV_ITEMS);
 	size = [26 * u, 24 * u];
 	pos = [screen_x * 0.5 - (WEP_COUNT * 28 * u - 2 * u) * 0.5, screen_y - 34 * u];
+	// Narrower than 16:10, it doesn't fit between Hud_Status's two panels,
+	// so it goes above them.
+	if (screen_x < 570 * u)
+		pos_y = screen_y - 80 * u;
 	for (wep = WEP_SHOTGUN; wep <= WEP_COUNT; wep = wep + 1)
 	{
 		ammo = PlayerStat(STAT_RV_AMMO + wep - 1);
@@ -83,7 +101,7 @@ void(vector screen) Hud_WeaponBar =
 			Hud_Panel(pos, size);
 		Hud_Text(pos + [2 * u, 2 * u], ftos(wep), 7 * u, HUD_LABEL, 0);
 		if (items & W_ItemBit(wep))
-			Hud_Text(pos + [size_x - 2 * u, 12 * u], ftos(ammo), 9 * u, ammo > 0 ? HUD_WHITE : HUD_LOW, 1);
+			Hud_Text(pos + [size_x - u, 13 * u], ftos(ammo), 8 * u, ammo > 0 ? HUD_WHITE : HUD_LOW, 1);
 		pos_x = pos_x + 28 * u;
 	}
 };
@@ -251,7 +269,7 @@ void(vector screen) Hud_Scoreboard =
 			break;
 		shown[best] = TRUE;
 		Hud_Panel(pos - [110 * u, 2 * u], [220 * u, 16 * u]);
-		Hud_Text(pos - [102 * u, 0], getplayerkeyvalue(best, "name"), 11 * u, best == PlayerWatched() ? HUD_ACCENT : HUD_WHITE, 0);
+		Hud_Text(pos - [102 * u, 0], Hud_PlayerName(best, 11 * u, 160 * u), 11 * u, best == PlayerWatched() ? HUD_ACCENT : HUD_WHITE, 0);
 		Hud_Text(pos + [102 * u, 0], ftos(best_frags), 11 * u, HUD_WHITE, 1);
 		pos_y = pos_y + 18 * u;
 	}

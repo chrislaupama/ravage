@@ -14,7 +14,9 @@
 	5. combat:     the runner's railgun shot kills the target and scores
 	6. respawn:    the target respawns at a deathmatch spawn point
 	7. hud:        the target's client HUD shows the respawn loadout (checked
-	               by tests/match.sh in the client's log)
+	               by tests/match.sh in the client's log), and so does the
+	               HUD of a spectator following the target, until it flies
+	               freely
 	8. overtime:   with time up and the scores tied the match goes to
 	               overtime, and the next frag ends it
 	9. stats:      the post-match statistics counted the shots, hits,
@@ -34,6 +36,16 @@ float mt_started;
 entity mt_runner;
 entity mt_target;
 entity mt_item;
+
+// A console command for the spectating client, if it has joined.
+void(string cmd) MatchTest_WatcherCommand =
+{
+	local entity watcher;
+
+	watcher = find(world, netname, "watcher");
+	if (watcher)
+		stuffcmd(watcher, cmd);
+};
 
 void(string name) MatchTest_Ok =
 {
@@ -180,7 +192,7 @@ void() MatchTest_Frame =
 			return;
 		if (mt_item.solid == SOLID_TRIGGER)
 			MatchTest_Fail("pickups", "mega health was not picked up");
-		else if (mt_target.health < 199)
+		else if (mt_target.health < 200)
 			MatchTest_Fail("pickups", strcat("mega health gave ", ftos(mt_target.health), " health"));
 		mt_item = find(world, classname, "weapon_rocketlauncher");
 		setorigin(mt_target, mt_item.origin + '0 0 25');
@@ -221,6 +233,7 @@ void() MatchTest_Frame =
 			MatchTest_Fail("combat", strcat("runner has ", ftos(mt_runner.frags), " frags, expected 1"));
 		else
 			MatchTest_Ok("combat");
+		MatchTest_WatcherCommand("track target\n");
 		MatchTest_Next(5);
 		return;
 
@@ -234,6 +247,8 @@ void() MatchTest_Frame =
 		// Have the target's client print what its HUD shows, which
 		// tests/match.sh checks against the respawn loadout.
 		stuffcmd(mt_target, "rv_hudtest\n");
+		// The same from the spectator, following the target and then not.
+		MatchTest_WatcherCommand("rv_hudtest\ntrack off\nrv_hudtest\n");
 		MatchTest_Next(6);
 		return;
 

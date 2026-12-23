@@ -16,6 +16,7 @@ const vector VEC_ITEM_MAX = '16 16 32';
 .float ammo_slugs;
 
 // Network message targets and the intermission message, as in QuakeWorld.
+const float MSG_ONE = 1;
 const float MSG_ALL = 2;
 const float SVC_INTERMISSION = 30;
 
@@ -31,7 +32,9 @@ const float DEAD_DEAD = 2;
 
 // Player state.
 .float attack_finished;		// time the current weapon can fire again
+.float rv_held_weapon;		// weapon that has been firing since attack was pressed, or 0
 .float rv_fire_time;			// time of the last shot (STAT_RV_FIRE_TIME)
+.float rv_noammo_time;		// time the empty click can play again
 .float rv_respawn_time;		// earliest time a dead player can respawn
 .float rv_mega_decay;		// next time health above 100 ticks down
 .float rv_spawn_index;		// spawn point the player last appeared at (selftest)
@@ -49,11 +52,11 @@ float rv_taken;				// set by rv_give when the pickup was used
 
 // Match rules.
 float rv_match_state;		// MATCH_ state (STAT_RV_MATCH_STATE)
-float rv_match_time;		// time the countdown or match clock runs out, 0 for none
+float rv_match_time;		// time the countdown, match clock or scoreboard runs out, 0 for none
 float rv_match_start;		// time the match started
 float rv_ready_count;		// players ready, during warmup
 float rv_players;			// players in the game
-var float autocvar_rv_warmup = 1;	// 0 skips warmup: the match starts with the map
+var float autocvar_rv_warmup = 1;	// 0 skips warmup: the match starts when someone joins
 .float rv_ready;			// readied up during warmup
 float rv_intermission;		// time the match ended, 0 while playing
 float rv_intermission_exit;	// time players may leave the scoreboard
@@ -64,6 +67,7 @@ float rv_trigger_count;
 // Prototypes for functions defined later.
 void() SelfTest_Frame;
 void() MatchTest_Frame;
+void() GameTest_Frame;
 void(entity targ, entity inflictor, entity attacker, float damage) T_Damage;
 void(entity inflictor, entity attacker, float damage, float radius, entity ignore) T_RadiusDamage;
 void() W_Frame;
@@ -71,6 +75,7 @@ void() W_SelectBest;
 float(float wep) W_HasAmmo;
 void(float wep) W_Fire;
 void() Rules_Frame;
+void() Rules_JoinIntermission;
 void() MatchStats_Frame;
 void(entity attacker, entity targ) Rules_Frag;
 void() PutClientInServer;

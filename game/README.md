@@ -21,8 +21,8 @@ A Duel server has two player slots (the game sets `maxclients 2`). Anyone else w
 1. **Warmup.** Players play freely. Each presses F3 (or types `ready` in the console) when ready, and `notready` takes it back.
 2. **Countdown.** Once both are ready, five seconds in which nobody can fire. The announcer calls "get ready", three, two, one and "fight!" (the client HUD plays these, in `hud.qc`). It stops if a player leaves or un-readies.
 3. **Play.** Frags, pickups and projectiles reset and both players respawn. The `timelimit` clock (minutes) starts now, and `fraglimit` ends the match early.
-4. **Overtime.** If time runs out with the scores tied, the next frag wins.
-5. **Intermission.** The scoreboard says who won, with both players' match statistics. If a player leaves mid-match, the other wins by forfeit.
+4. **Overtime.** If time runs out with the scores tied, or both players reach the frag limit at once, the next frag wins.
+5. **Intermission.** The scoreboard says who won, with both players' match statistics. If a player leaves mid-match, the other wins by forfeit. The map then restarts into a new warmup after 30 seconds, or from 5 seconds on if a player presses fire or jump or no players are left.
 
 ### Recordings and statistics
 
@@ -35,9 +35,9 @@ Statistics are counted on the server from game events, only while the match is o
 - **Frags and deaths,** with a suicide taking a frag away.
 - **Pickups:** health and armor picked up, and mega healths.
 
-At the end of the match they go to every client for the scoreboard, and to `data/matches/<name>.json`, named like the demo. That file is meant for tools and, later, RAVAGE LEAGUE.
+At the end of the match they go to every client for the scoreboard, and to `data/matches/<name>.json`, named like the demo. Each player in the file has `"forfeited"`: `true` if they left before the match ended. The player who stayed won, whatever the frags say. That file is meant for tools and, later, RAVAGE LEAGUE.
 
-`set rv_warmup 0` skips warmup and the countdown: the match runs from the map start.
+`set rv_warmup 0` skips warmup and the countdown: the match runs from when the first player joins until a limit is reached or everyone has left. Nobody forfeits, and the file also lists players who left.
 
 Movement is the engine's QuakeWorld player physics, unchanged. Combat and pickup numbers are QuakeWorld-style starting points, written fresh for RAVAGE, and will be tuned in playtesting. `assets.qc` lists the models and sounds, made by `tools/assets/`. The player model has one animation per action, and `.frame` picks it. Clients play it from when `.frame` changes, so the server only switches between them. The self-test checks the animation names match `anims.qc`.
 

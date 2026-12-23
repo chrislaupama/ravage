@@ -14,11 +14,16 @@
 	- Play: everything resets: frags, items, projectiles, and both players
 	  respawn with the starting loadout. The clock counts timelimit down
 	  from here, not from the map start.
-	- Overtime: if time runs out with the scores tied, the next frag wins.
+	- Overtime: if time runs out with the scores tied, or both players reach
+	  the frag limit at once, the next frag wins.
 	- If a player leaves mid-match, the other wins by forfeit.
+	- Intermission: everyone, latecomers too, watches the scoreboard from
+	  the camera. The map then restarts into a new warmup: after
+	  MATCH_OVER_TIME seconds, sooner if a player presses fire or jump, or
+	  if no players are left.
 
-	Set rv_warmup 0 to skip warmup: the match then starts with the map, as
-	the tests do.
+	Set rv_warmup 0 to skip warmup: the match then starts as soon as
+	someone joins.
 */
 
 void(entity attacker, entity targ) Rules_Frag =
@@ -36,40 +41,87 @@ void(entity attacker, entity targ) Rules_Frag =
 	}
 };
 
+// Tell clients to show the scoreboard, from the intermission camera.
+void(float dest) Rules_ShowScoreboard =
+{
+	WriteByte(dest, SVC_INTERMISSION);
+	WriteCoord(dest, rv_intermission_spot.origin_x);
+	WriteCoord(dest, rv_intermission_spot.origin_y);
+	WriteCoord(dest, rv_intermission_spot.origin_z);
+	WriteAngle(dest, rv_intermission_spot.mangle_x);
+	WriteAngle(dest, rv_intermission_spot.mangle_y);
+	WriteAngle(dest, rv_intermission_spot.mangle_z);
+};
+
+// Freeze a player or spectator at the intermission camera.
+void(entity p) Rules_FreezePlayer =
+{
+	p.takedamage = DAMAGE_NO;
+	p.solid = SOLID_NOT;
+	p.movetype = MOVETYPE_NONE;
+	p.modelindex = 0;
+	p.velocity = '0 0 0';
+	setorigin(p, rv_intermission_spot.origin);
+	p.angles = p.v_angle = rv_intermission_spot.mangle;
+	p.fixangle = 3;		// these exact angles: TRUE may send a change from the old ones
+};
+
+// self, a player or spectator, joined after the match ended: they missed
+// the message everyone else got.
+void() Rules_JoinIntermission =
+{
+	Rules_FreezePlayer(self);
+	msg_entity = self;
+	Rules_ShowScoreboard(MSG_ONE);
+};
+
 // Freeze everyone at the intermission camera and show scores.
 void() Rules_StartIntermission =
 {
 	local entity p;
 
 	rv_match_state = MATCH_OVER;
-	rv_match_time = 0;
+	rv_match_time = time + MATCH_OVER_TIME;
 	rv_intermission = time;
 	MatchStats_EndMatch();
 	rv_intermission_exit = time + 5;
 	rv_intermission_spot = find(world, classname, "info_intermission");
 	if (!rv_intermission_spot)
+	{
 		rv_intermission_spot = find(world, classname, "info_player_deathmatch");
+		if (!rv_intermission_spot)
+			rv_intermission_spot = find(world, classname, "info_player_start");
+		// Spawn points face along angles; only the camera has a mangle.
+		rv_intermission_spot.mangle = rv_intermission_spot.angles;
+	}
 
 	for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
 	{
-		p.takedamage = DAMAGE_NO;
-		p.solid = SOLID_NOT;
-		p.movetype = MOVETYPE_NONE;
-		p.modelindex = 0;
-		p.velocity = '0 0 0';
-		setorigin(p, rv_intermission_spot.origin);
-		p.angles = p.v_angle = rv_intermission_spot.mangle;
-		p.fixangle = TRUE;
+		Rules_FreezePlayer(p);
 		bprint(PRINT_HIGH, p.netname, ": ", ftos(p.frags), " frags\n");
 	}
-	// Ask clients to show the scoreboard.
-	WriteByte(MSG_ALL, SVC_INTERMISSION);
-	WriteCoord(MSG_ALL, rv_intermission_spot.origin_x);
-	WriteCoord(MSG_ALL, rv_intermission_spot.origin_y);
-	WriteCoord(MSG_ALL, rv_intermission_spot.origin_z);
-	WriteAngle(MSG_ALL, rv_intermission_spot.mangle_x);
-	WriteAngle(MSG_ALL, rv_intermission_spot.mangle_y);
-	WriteAngle(MSG_ALL, rv_intermission_spot.mangle_z);
+	Rules_ShowScoreboard(MSG_ALL);
+};
+
+// Whether the match can't go on because someone left. Another player may
+// already have their place. Without warmup a match goes on with one player,
+// but not with none: it would record an empty arena for ever.
+float() Rules_Abandoned =
+{
+	if (!autocvar_rv_warmup)
+		return !rv_players;
+	return rv_players < MATCH_PLAYERS || find(world, classname, "leaver");
+};
+
+// A player left mid-match: whoever is still here wins.
+void() Rules_Forfeit =
+{
+	local entity winner;
+
+	winner = MatchStats_Next(world);
+	if (winner.classname == "player")
+		bprint(PRINT_HIGH, winner.netname, " wins by forfeit\n");
+	Rules_StartIntermission();
 };
 
 // Reset the arena and respawn everyone: the match starts now.
@@ -168,10 +220,13 @@ void() Rules_Frame =
 	case MATCH_WARMUP:
 		if (!autocvar_rv_warmup)
 		{
-			// No warmup: the match runs from the map start.
+			// No warmup: the match runs from when someone is there to
+			// play it, so an empty server doesn't play match after match.
+			if (!rv_players)
+				return;
 			rv_match_state = MATCH_PLAYING;
-			rv_match_start = 0;
-			rv_match_time = cvar("timelimit") > 0 ? cvar("timelimit") * 60 : 0;
+			rv_match_start = time;
+			rv_match_time = cvar("timelimit") > 0 ? time + cvar("timelimit") * 60 : 0;
 			MatchStats_StartMatch();
 		}
 		else if (rv_players == MATCH_PLAYERS && rv_ready_count == MATCH_PLAYERS)
@@ -194,21 +249,15 @@ void() Rules_Frame =
 		return;
 
 	case MATCH_PLAYING:
-		if (autocvar_rv_warmup && rv_players < MATCH_PLAYERS)
+		if (Rules_Abandoned())
 		{
-			if (rv_players)
-				bprint(PRINT_HIGH, find(world, classname, "player").netname, " wins by forfeit\n");
-			Rules_StartIntermission();
+			Rules_Forfeit();
 			return;
 		}
 		top = Rules_TopFrags();
 		fraglimit = cvar("fraglimit");
-		if (fraglimit && top >= fraglimit)
-		{
-			Rules_StartIntermission();
-			return;
-		}
-		if (rv_match_time && time >= rv_match_time)
+		// Two rockets can trade kills, so both limits can be reached tied.
+		if ((fraglimit && top >= fraglimit) || (rv_match_time && time >= rv_match_time))
 		{
 			if (rules_tied)
 			{
@@ -222,9 +271,20 @@ void() Rules_Frame =
 		return;
 
 	case MATCH_OVERTIME:
+		if (Rules_Abandoned())
+		{
+			Rules_Forfeit();
+			return;
+		}
 		Rules_TopFrags();
-		if (!rules_tied || (autocvar_rv_warmup && rv_players < MATCH_PLAYERS))
+		if (!rules_tied)
 			Rules_StartIntermission();
+		return;
+
+	case MATCH_OVER:
+		// Don't wait for a button press that may never come.
+		if (time >= rv_match_time || (!rv_players && time >= rv_intermission_exit))
+			changelevel(mapname);
 		return;
 	}
 };
@@ -246,6 +306,8 @@ void() Rules_IntermissionThink =
 void() SpectatorConnect =
 {
 	bprint(PRINT_HIGH, self.netname, " is spectating\n");
+	if (rv_intermission)
+		Rules_JoinIntermission();
 };
 
 void() SpectatorDisconnect =

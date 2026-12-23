@@ -20,6 +20,7 @@ Keep this list current, so local changes can be carried forward or sent upstream
 | `fteqw/engine/common/cvar.c` | Make the empty, `"0"` and `"1"` cvar default strings arrays | `Cvar_DefaultFree` compared string-literal addresses, which differ under MinGW with LTO, so the Windows server freed static memory and crashed with heap corruption on quit |
 | `fteqw/engine/server/sv_send.c` | Raise the highest stat sent when `clientstat`/`globalstat` registers one above 31 | Without `QUAKESTATS`, stats 32 and up were never sent, so the CSQC HUD read zeros |
 | `fteqw/engine/server/sv_main.c` | Add `sv_fullspectate`: a player connecting to a full server joins as a spectator | A Duel server has two player slots, and anyone else should be able to watch rather than be turned away |
+| `fteqw/engine/common/common.c` | Count a loader thread as live when it is created (`COM_StartWorker`), not once it runs | Quitting right after startup didn't wait for threads that had yet to run, which then locked a freed condition and crashed |
 | `fteqw/CMakeLists.txt` | Add `FTE_MARCH_NATIVE` option around `-march=native` | Release builds crashed with an illegal instruction on CPUs older than the build machine's |
 
 ## Updating FTEQW

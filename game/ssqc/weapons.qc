@@ -169,6 +169,8 @@ void() Grenade_Touch =
 		return;
 	if (other.takedamage == DAMAGE_AIM)
 	{
+		// The splash skips whoever was hit directly.
+		T_Damage(other, self, self.owner, self.dmg);
 		Missile_Explode();
 		return;
 	}
@@ -220,6 +222,7 @@ void() W_FireGrenade =
 	missile.movetype = MOVETYPE_BOUNCE;
 	missile.velocity_z = missile.velocity_z + 200;
 	missile.avelocity = '300 300 300';
+	missile.dmg = 100;
 	missile.rv_splash_damage = 100;
 	missile.rv_splash_radius = 150;
 	missile.touch = Grenade_Touch;
@@ -249,15 +252,39 @@ void() W_FireRailgun =
 		te_gunshot(trace_endpos - v_forward * 4, 4);
 };
 
+// Pulling the trigger on an empty weapon switches to one that has ammo, or
+// just clicks. The click has its own timer, so that it never delays the
+// first shot after picking up ammo.
+void() W_FireEmpty =
+{
+	W_SelectBest();
+	if (W_CanUse(self.weapon) || time < self.rv_noammo_time)
+		return;
+	self.rv_noammo_time = time + 0.5;
+	sound(self, CHAN_ITEM, "weapons/noammo.wav", 1, ATTN_IDLE);
+};
+
 // Fire the given weapon once, if the player has it and its ammo.
 void(float wep) W_Fire =
 {
-	local float i;
+	local float i, next;
 
 	if (!W_CanUse(wep))
+	{
+		W_FireEmpty();
 		return;
+	}
 	W_SetAmmo(self, wep, W_Ammo(self, wep) - 1);
-	self.attack_finished = time + W_RefireTime(wep);
+	// Shots wait for a player frame, so each one is a little late. While
+	// fire is held, time the next shot from when this one was due, or the
+	// weapon would fire slower at lower frame rates. Not after a stall
+	// though (over 0.1 s late), and always leave "next" in the future, so
+	// that missed shots never come out at once.
+	next = self.attack_finished + W_RefireTime(wep);
+	if (self.rv_held_weapon != wep || time - self.attack_finished > 0.1 || next <= time)
+		next = time + W_RefireTime(wep);
+	self.attack_finished = next;
+	self.rv_held_weapon = wep;
 	self.rv_fire_time = time;
 	makevectors(self.v_angle);
 	// The lightning gun hums instead of restarting its sound every shot.
@@ -300,6 +327,8 @@ void() W_Frame =
 {
 	if (self.impulse)
 		W_Impulse();
+	if (!self.button0 || self.weapon != self.rv_held_weapon)
+		self.rv_held_weapon = 0;
 	if (self.button0 && time >= self.attack_finished)
 		W_Fire(self.weapon);
 };

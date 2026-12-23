@@ -19,6 +19,7 @@
 */
 
 .float rv_stat[MS_COUNT];
+.float rv_in_match;			// on a player: they are playing the match, so it counts them
 .float rv_weapon;			// on a projectile: the WEP_ that fired it
 .float rv_hit;				// on a projectile: it has already counted a hit
 float stats_firing;			// WEP_ being fired right now, for hitscan hits
@@ -38,6 +39,48 @@ void(entity e) MatchStats_Reset =
 
 	for (i = 0; i < MS_COUNT; i = i + 1)
 		e.rv_stat[i] = 0;
+};
+
+// From ClientConnect. A Duel is between the players who started it: whoever
+// takes the place of one who left waits for the next. Without warmup anyone
+// can join in.
+void(entity p) MatchStats_Join =
+{
+	MatchStats_Reset(p);
+	p.rv_in_match = (MatchStats_Counting() && !autocvar_rv_warmup);
+};
+
+// From ClientDisconnect. The engine is about to reuse or clear the player's
+// entity, so a "leaver" entity keeps their statistics for the end of the
+// match. Without warmup that is no forfeit: the match just goes on.
+void(entity p) MatchStats_Leave =
+{
+	local entity leaver;
+	local float i;
+
+	if (!p.rv_in_match || !MatchStats_Counting())
+		return;
+	p.rv_in_match = FALSE;
+	leaver = spawn();
+	leaver.classname = "leaver";
+	leaver.owner = p;
+	leaver.netname = strzone(p.netname);
+	for (i = 0; i < MS_COUNT; i = i + 1)
+		leaver.rv_stat[i] = p.rv_stat[i];
+	leaver.rv_stat[MS_FORFEIT] = autocvar_rv_warmup != 0;
+};
+
+// Steps through everyone who played the match, from world back to world:
+// the players still here, then those who left.
+entity(entity p) MatchStats_Next =
+{
+	if (p.classname != "leaver")
+	{
+		while ((p = find(p, classname, "player")))
+			if (p.rv_in_match)
+				return p;
+	}
+	return find(p, classname, "leaver");
 };
 
 // Before and after the weapon code fires a shot.
@@ -107,41 +150,108 @@ void(entity p, entity item, float health, float armor) MatchStats_Pickup =
 		p.rv_stat[MS_MEGAS] = p.rv_stat[MS_MEGAS] + 1;
 };
 
-// A player name as it can go in a file name: lower case letters and
-// digits only, at most 12 of them (demo names are limited to 64
-// characters).
-string(string name) MatchStats_FileName =
+// The engine cuts a demo's name to this many characters, without the ".mvd"
+// (SV_MVD_Record_f in sv_mvd.c: MAX_MVD_NAME less the extension and the
+// string terminator).
+const float DEMO_NAME_LENGTH = 58;
+
+// A player or map name as it can go in a file name: lower case letters and
+// digits only, at most size characters. Whatever is between them becomes
+// one gap ("" to drop it), never at either end: the engine also changes
+// upper case, slashes, dots and double underscores in demo names, and the
+// statistics file must get the same name.
+string(string name, float size, string gap) MatchStats_FileName =
 {
 	local float i, c;
-	local string out;
+	local string out, between;
 
-	out = "";
+	out = between = "";
 	name = strtolower(strdecolorize(name));
-	for (i = 0; i < strlen(name) && strlen(out) < 12; i = i + 1)
+	for (i = 0; i < strlen(name) && strlen(out) + strlen(between) < size; i = i + 1)
 	{
 		c = str2chr(name, i);
 		if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))
-			out = strcat(out, chr2str(c));
+		{
+			out = strcat(out, between, chr2str(c));
+			between = "";
+		}
+		else if (out != "")
+			between = gap;
 	}
-	return out == "" ? "player" : out;
+	return out;
+};
+
+// How many bytes the UTF-8 character at s[i] has, or 0 if it isn't valid.
+float(string s, float i) MatchStats_UTF8Length =
+{
+	local float c, count, low, high, k;
+
+	c = str2chr(s, i);
+	if (c < 0x80)
+		return 1;
+	if (c < 0xC2 || c > 0xF4)
+		return 0;
+	count = c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+	// The second byte's range is narrower after some first bytes, to rule
+	// out overlong forms, surrogates and anything above U+10FFFF.
+	low = c == 0xE0 ? 0xA0 : c == 0xF0 ? 0x90 : 0x80;
+	high = c == 0xED ? 0x9F : c == 0xF4 ? 0x8F : 0xBF;
+	for (k = 1; k < count; k = k + 1)
+	{
+		c = str2chr(s, i + k);
+		if (c < low || c > high)
+			return 0;
+		low = 0x80;
+		high = 0xBF;
+	}
+	return count;
+};
+
+// Text as it goes between quotes in a JSON file. Players choose their names,
+// so they can hold anything. A byte that isn't valid UTF-8 is written as
+// the Quake character the engine shows for it (U+E000 and up).
+string(string s) MatchStats_JSON =
+{
+	local float i, c, count;
+	local string out;
+
+	out = "";
+	for (i = 0; i < strlen(s); i = i + max(count, 1))
+	{
+		c = str2chr(s, i);
+		count = MatchStats_UTF8Length(s, i);
+		if (!count)
+			out = strcat(out, sprintf("\\u%04x", 0xE000 + c));
+		else if (c < ' ')
+			out = strcat(out, sprintf("\\u%04x", c));
+		else if (c == '\"' || c == '\\')
+			out = strcat(out, "\\", chr2str(c));
+		else
+			out = strcat(out, substring(s, i, count));
+	}
+	return out;
 };
 
 // The match starts: clear everyone's stats and start recording.
 void() MatchStats_StartMatch =
 {
 	local entity p;
-	local string players;
+	local string players, name;
 
 	players = "";
 	for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
 	{
 		MatchStats_Reset(p);
-		players = strcat(players, players == "" ? "" : "-", MatchStats_FileName(p.netname));
+		p.rv_in_match = TRUE;
+		name = MatchStats_FileName(p.netname, 12, "");
+		players = strcat(players, players == "" ? "" : "-", name == "" ? "player" : name);
 	}
 	if (stats_name != "")
 		strunzone(stats_name);
-	// For example duel_graybox_runner-target_20261024-225901.
-	stats_name = strzone(strcat(mapname, "_", players, "_", strftime(TRUE, "%Y%m%d-%H%M%S")));
+	// For example duel_graybox_runner-target_20261024-225901. A long map
+	// name is cut to fit, so the date and time never are.
+	players = strcat("_", players, "_", strftime(TRUE, "%Y%m%d-%H%M%S"));
+	stats_name = strzone(strcat(MatchStats_FileName(mapname, DEMO_NAME_LENGTH - strlen(players), "_"), players));
 	if (autocvar_rv_record)
 	{
 		localcmd("record ", stats_name, "\n");
@@ -167,16 +277,17 @@ void() MatchStats_WriteFile =
 		print("RAVAGE: could not write the match statistics\n");
 		return;
 	}
-	fputs(f, "{\n  \"map\": \"", mapname, "\",\n");
+	fputs(f, "{\n  \"map\": \"", MatchStats_JSON(mapname), "\",\n");
 	fputs(f, "  \"date\": \"", strftime(FALSE, "%Y-%m-%dT%H:%M:%SZ"), "\",\n");
 	fputs(f, "  \"duration\": ", ftos(rint(time - rv_match_start)), ",\n");
 	fputs(f, "  \"demo\": \"", stats_recording ? strcat("demos/", stats_name, ".mvd") : "", "\",\n");
 	fputs(f, "  \"players\": [\n");
 	first = TRUE;
-	for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
+	for (p = MatchStats_Next(world); p; p = MatchStats_Next(p))
 	{
-		fputs(f, first ? "" : ",\n", "    {\n      \"name\": \"", strreplace("\"", "'", p.netname), "\",\n");
+		fputs(f, first ? "" : ",\n", "    {\n      \"name\": \"", MatchStats_JSON(p.netname), "\",\n");
 		first = FALSE;
+		fputs(f, "      \"forfeited\": ", p.rv_stat[MS_FORFEIT] ? "true" : "false", ",\n");
 		MatchStats_WriteValue(f, "frags", p.rv_stat[MS_FRAGS], TRUE);
 		MatchStats_WriteValue(f, "deaths", p.rv_stat[MS_DEATHS], TRUE);
 		MatchStats_WriteValue(f, "damage_dealt", p.rv_stat[MS_DAMAGE_DEALT], TRUE);
@@ -195,6 +306,13 @@ void() MatchStats_WriteFile =
 	print("RAVAGE: match statistics in data/matches/", stats_name, ".json\n");
 };
 
+// Whether the scoreboard shows p, from MatchStats_Next. Without warmup
+// players come and go, and those who left are only in the file.
+float(entity p) MatchStats_OnScoreboard =
+{
+	return p.classname == "player" || p.rv_stat[MS_FORFEIT];
+};
+
 // The match is over: send everyone the statistics and save them.
 void() MatchStats_EndMatch =
 {
@@ -203,20 +321,28 @@ void() MatchStats_EndMatch =
 
 	duration = rint(time - rv_match_start);
 	count = 0;
-	for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
-		count = count + 1;
+	for (p = MatchStats_Next(world); p; p = MatchStats_Next(p))
+		if (MatchStats_OnScoreboard(p))
+			count = count + 1;
 	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
 	WriteByte(MSG_MULTICAST, EV_MATCH_STATS);
 	WriteByte(MSG_MULTICAST, count);
-	for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
+	for (p = MatchStats_Next(world); p; p = MatchStats_Next(p))
 	{
+		if (!MatchStats_OnScoreboard(p))
+			continue;
 		p.rv_stat[MS_DURATION] = duration;
-		WriteByte(MSG_MULTICAST, num_for_edict(p) - 1);
+		WriteByte(MSG_MULTICAST, num_for_edict(p.classname == "leaver" ? p.owner : p) - 1);
 		for (i = 0; i < MS_COUNT; i = i + 1)
 			WriteShort(MSG_MULTICAST, p.rv_stat[i]);
 	}
 	multicast('0 0 0', MULTICAST_ALL_R);
 	MatchStats_WriteFile();
+	while ((p = find(world, classname, "leaver")))
+	{
+		strunzone(p.netname);
+		remove(p);
+	}
 };
 
 // A few seconds into the scoreboard, so the demo shows it.

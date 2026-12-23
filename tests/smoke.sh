@@ -53,4 +53,25 @@ fi
 check "ravage (headless)" timeout 30 "$bin/ravage" -basedir "$basedir" -nohome \
 	+set vid_renderer headless +set s_device none +version +quit
 
+# Quitting while the loader threads are still starting must not crash. It
+# depends on timing, so launch and quit several at once. The crash can also
+# hang the client in a way SIGTERM does not end, hence -k.
+pids=
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+	timeout -k 1 10 "$bin/ravage" -basedir "$basedir" -nohome \
+		+set vid_renderer headless +set s_device none +quit > "$base/quit$i.log" 2>&1 </dev/null &
+	pids="$pids $!"
+done
+crashed=0
+for pid in $pids; do
+	wait "$pid" || crashed=$((crashed + 1))
+done
+if [ "$crashed" -ne 0 ]; then
+	echo "FAIL ravage (quit at once): $crashed of 16 launches did not exit cleanly"
+	grep -h "Error:" "$base"/quit*.log | sort | uniq -c || true
+	fail=1
+else
+	echo "ok   ravage (quit at once)"
+fi
+
 exit $fail

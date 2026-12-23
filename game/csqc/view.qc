@@ -27,7 +27,7 @@ void() View_AddWeapon =
 {
 	local float wep, since_shot;
 
-	if (PlayerStat(STAT_RV_HEALTH) <= 0 || intermission)
+	if (!PlayerShown() || PlayerStat(STAT_RV_HEALTH) <= 0 || intermission)
 		return;
 	wep = PlayerStat(STAT_RV_WEAPON);
 	if (wep < WEP_SHOTGUN || wep > WEP_COUNT)

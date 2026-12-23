@@ -106,16 +106,54 @@ void(vector screen) Hud_WeaponBar =
 	}
 };
 
-// The best score among the other players, or -100000 if there are none.
-float() Hud_OpponentFrags =
+// The player with the most frags apart from one, or -1 if there are none.
+float(float except) Hud_BestPlayer =
 {
 	local float i, best;
 
-	best = -100000;
+	best = -1;
 	for (i = 0; i < min(maxclients, 32); i = i + 1)
-		if (i != PlayerWatched() && getplayerkeyvalue(i, "name") != "" && !getplayerkeyfloat(i, "*spectator"))
-			best = max(best, getplayerkeyfloat(i, "frags"));
+		if (i != except && getplayerkeyvalue(i, "name") != "" && !getplayerkeyfloat(i, "*spectator"))
+			if (best < 0 || getplayerkeyfloat(i, "frags") > getplayerkeyfloat(best, "frags"))
+				best = i;
 	return best;
+};
+
+// The best score among the other players, or -100000 if there are none.
+float() Hud_OpponentFrags =
+{
+	local float best;
+
+	best = Hud_BestPlayer(PlayerWatched());
+	return best < 0 ? -100000 : getplayerkeyfloat(best, "frags");
+};
+
+// A player's name and frags, on a line of the score panel.
+void(vector pos, float player, vector rgb) Hud_NamedFrags =
+{
+	local float u = hud_unit;
+
+	if (player < 0)
+		return;
+	drawsetcliparea(pos_x, pos_y, 92 * u, 12 * u);		// a long name is cut off
+	Hud_Text(pos + [0, u], getplayerkeyvalue(player, "name"), 9 * u, rgb, 0);
+	drawresetcliparea();
+	Hud_Text(pos + [124 * u, 0], ftos(getplayerkeyfloat(player, "frags")), 11 * u, rgb, 1);
+};
+
+// Live score for someone watching: who they follow, or in free flight the
+// leader, and then the opponent.
+void(vector screen) Hud_WatchedFrags =
+{
+	local float u = hud_unit;
+	local float first;
+
+	first = PlayerShown() ? PlayerWatched() : Hud_BestPlayer(-1);
+	if (first < 0)
+		return;
+	Hud_Panel([screen_x - 150 * u, 10 * u], [140 * u, 34 * u]);
+	Hud_NamedFrags([screen_x - 142 * u, 14 * u], first, PlayerShown() ? HUD_ACCENT : HUD_WHITE);
+	Hud_NamedFrags([screen_x - 142 * u, 29 * u], Hud_BestPlayer(first), HUD_WHITE);
 };
 
 // Live score: your frags and your opponent's.
@@ -159,7 +197,10 @@ void(vector screen) Hud_Match =
 	case MATCH_WARMUP:
 		Hud_Text(pos + [0, 4 * u], "WARMUP", 12 * u, HUD_ACCENT, 0.5);
 		Hud_Text(pos + [0, 19 * u], sprintf("%g/%g READY", PlayerStat(STAT_RV_READY_COUNT), MATCH_PLAYERS), 7 * u, HUD_LABEL, 0.5);
-		if (PlayerStat(STAT_RV_PLAYERS) < MATCH_PLAYERS)
+		if (Watching())
+			Hud_Text([screen_x * 0.5, screen_y * 0.2], PlayerStat(STAT_RV_PLAYERS) < MATCH_PLAYERS ?
+				"WAITING FOR PLAYERS" : "WAITING FOR THE PLAYERS TO READY UP", 9 * u, HUD_WHITE, 0.5);
+		else if (PlayerStat(STAT_RV_PLAYERS) < MATCH_PLAYERS)
 			Hud_Text([screen_x * 0.5, screen_y * 0.2], "WAITING FOR AN OPPONENT", 9 * u, HUD_WHITE, 0.5);
 		else if (!PlayerStat(STAT_RV_READY))
 			Hud_Text([screen_x * 0.5, screen_y * 0.2], "PRESS F3 WHEN READY", 9 * u, HUD_WHITE, 0.5);
@@ -323,11 +364,19 @@ void(vector screen) Hud_Draw =
 		return;
 	}
 	Hud_Match(screen);
-	if (getplayerkeyfloat(player_localnum, "*spectator"))
-		return;
-	Hud_Frags(screen);
+	if (Watching())
+	{
+		Hud_WatchedFrags(screen);
+		Hud_Text([screen_x * 0.5, 46 * hud_unit], PlayerShown() ?
+			strcat("FOLLOWING ", getplayerkeyvalue(PlayerWatched(), "name")) : "PRESS FIRE TO FOLLOW A PLAYER",
+			9 * hud_unit, HUD_WHITE, 0.5);
+		if (!PlayerShown())
+			return;
+	}
+	else
+		Hud_Frags(screen);
 	Hud_Status(screen);
 	Hud_WeaponBar(screen);
-	if (PlayerStat(STAT_RV_HEALTH) <= 0)
+	if (!Watching() && PlayerStat(STAT_RV_HEALTH) <= 0)
 		Hud_Text([screen_x * 0.5, screen_y * 0.42], "PRESS FIRE TO RESPAWN", 10 * hud_unit, HUD_WHITE, 0.5);
 };

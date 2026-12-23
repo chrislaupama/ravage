@@ -30,8 +30,12 @@ float(string cmd) CSQC_ConsoleCommand =
 	if (argv(0) != "rv_hudtest")
 		return FALSE;
 	wep = PlayerStat(STAT_RV_WEAPON);
-	print(sprintf("RAVAGE hudtest: health=%g armor=%g weapon=%g ammo=%g\n", PlayerStat(STAT_RV_HEALTH),
-		PlayerStat(STAT_RV_ARMOR), wep, PlayerStat(STAT_RV_AMMO + wep - 1)));
+	if (!PlayerShown())
+		print("RAVAGE hudtest: free flight\n");
+	else
+		print(sprintf("RAVAGE hudtest: player=%s health=%g armor=%g weapon=%g ammo=%g\n",
+			getplayerkeyvalue(PlayerWatched(), "name"), PlayerStat(STAT_RV_HEALTH),
+			PlayerStat(STAT_RV_ARMOR), wep, PlayerStat(STAT_RV_AMMO + wep - 1)));
 	return TRUE;
 };
 

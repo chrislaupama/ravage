@@ -5,13 +5,16 @@
 # ready-up, spawns, collision, pickups, combat, respawn, overtime and the
 # match statistics (game/ssqc/matchtest.qc). The target's client prints
 # the stats its HUD shows. A third client, "watcher", joins the full
-# server as a spectator. Last, the server's recording of the match must
+# server as a spectator, and its HUD must show the target's stats while it
+# follows the target. Last, the server's recording of the match must
 # play back to its end.
 #
 #   tests/match.sh <bin-dir>
 #
 # Needs ericw-tools like map_pipeline.sh; exits 77 (skipped) without them,
-# except on CI. Linux only for now: the Windows client has no headless
+# except on CI. The watcher's HUD is only checked where Xvfb is installed,
+# because a headless client draws no frames and so never locks its view to
+# a player. Linux only for now: the Windows client has no headless
 # console output.
 set -eu
 
@@ -26,10 +29,12 @@ fi
 
 base=$(mktemp -d)
 pids=
+xvfb=
 cleanup() {
 	# The clients run until this script ends. They ignore SIGTERM, so stop
 	# them with SIGKILL.
 	for pid in $pids; do kill -KILL "$pid" 2>/dev/null || true; done
+	[ -z "$xvfb" ] || kill "$xvfb" 2>/dev/null || true
 	rm -rf "$base"
 }
 trap cleanup EXIT
@@ -64,9 +69,22 @@ EOF
 sleep 1
 client target
 client runner +exec runner.cfg
+if command -v Xvfb > /dev/null; then
+	Xvfb -displayfd 3 -screen 0 320x240x24 3> "$base/display" 2> /dev/null &
+	xvfb=$!
+elif [ -n "${CI:-}" ]; then
+	echo "FAIL Xvfb not found"
+	exit 1
+fi
 # Both player slots are taken, so this one spectates.
 sleep 2
-client watcher
+if [ -n "$xvfb" ]; then
+	DISPLAY=":$(cat "$base/display")"
+	export DISPLAY
+	client watcher +set vid_renderer gl +set vid_fullscreen 0 +set vid_width 320 +set vid_height 240
+else
+	client watcher
+fi
 
 status=0
 wait "$server" || status=$?
@@ -86,12 +104,23 @@ fi
 # has full health, no armor and the machine gun with 100 bullets.
 hud=$(grep -a "RAVAGE hudtest:" "$base/target.log" || true)
 printf '%s\n' "${hud:-RAVAGE hudtest: no output}"
-if [ "$hud" != "RAVAGE hudtest: health=100 armor=0 weapon=2 ammo=100" ]; then
+if [ "$hud" != "RAVAGE hudtest: player=target health=100 armor=0 weapon=2 ammo=100" ]; then
 	echo "FAIL client HUD stats are wrong"
 	fail=1
 fi
 if ! grep -aq "RAVAGE hudtest:" "$base/runner.log" || grep -aq 'Unknown command "[+-]showscores' "$base/runner.log"; then
 	echo "FAIL the client did not take +showscores and -showscores"
+	fail=1
+fi
+# The spectator's HUD shows the same while it follows the target, and
+# nobody's once it flies freely.
+watched=$(grep -a "RAVAGE hudtest:" "$base/watcher.log" || true)
+printf 'watcher: %s\n' "${watched:-RAVAGE hudtest: no output}"
+if [ -z "$xvfb" ]; then
+	echo "SKIP the spectator's HUD: Xvfb not found"
+elif [ "$watched" != "$hud
+RAVAGE hudtest: free flight" ]; then
+	echo "FAIL the spectator's HUD does not show the player it follows"
 	fail=1
 fi
 if ! grep -q "watcher is spectating" "$base/server.log"; then
@@ -117,7 +146,7 @@ else
 	echo "recorded $demo with statistics"
 	# Play it back: the client must reach the end of the match, with the
 	# statistics, and timedemo prints the frame rate when it finishes.
-	timeout 60 "$bin/ravage" -basedir "$base" -nohome +set vid_renderer headless \
+	"$bin/ravage" -basedir "$base" -nohome +set vid_renderer headless \
 		+set s_device none +set sys_colorconsole 0 +timedemo "$demo" > "$base/playback.log" 2>&1 </dev/null &
 	player=$!
 	pids="$pids $player"

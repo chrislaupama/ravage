@@ -31,7 +31,9 @@ Each one also holds:
 - `LICENSE.txt`: the GPL, which covers the engine. The README links the source for the release's tag.
 - `licenses/`: LibreQuake's BSD license and contributor list, which must travel with its models and sounds (see [licensing.md](licensing.md#librequake)), and the license of every library built into that package (zlib, libpng and FreeType on Windows; SDL2, libpng, FreeType and epoll-shim on macOS).
 
-Packages never contain Quake assets, the QuakeC compiler or the map tools. `tests/package.sh` checks each package for the license files and for Quake files, and checks that the server loads `duel_graybox` and the client finds the package's game data when started from another folder. It also runs under `ctest` with a Linux package built from `build/`.
+`base/` holds only what `tools/build-game-data.sh` makes from `content/` and the game code: the compiled game code (with the `.lno` files that put line numbers in its error messages), the palette, models, sounds, and the maps that have a source in `content/maps`. Settings, demos, keys and other files the engine or TrenchBroom left in `build/game/base` stay out. If you add a new kind of game data, add it to the list in `tools/package-release.sh` and `tests/package.sh`.
+
+Packages never contain Quake assets, the QuakeC compiler or the map tools. `tests/package.sh` checks each package for the license files, for Quake files and for anything in `base/` that isn't game data, and checks that the server loads `duel_graybox` and the client finds the package's game data when started from another folder. It also runs under `ctest` with a Linux package built from `build/`.
 
 The programs look for `base/` in the working directory first, then next to the executable (inside a macOS app, in `Contents/Resources`). So a package runs from a shortcut, from Finder or from any terminal folder, and `-basedir` still overrides both.
 

@@ -49,6 +49,8 @@ rm -rf "$out/models" "$out/sound"
 cp -R "$root/content/models" "$root/content/sound" "$out/"
 
 for map in "$root"/content/maps/*.map; do
+	# TrenchBroom's compile profile leaves these next to the map.
+	case $map in *-compile.map) continue ;; esac
 	name=$(basename "$map" .map)
 	echo "== $name"
 	cp "$map" "$work/$name.map"
@@ -67,6 +69,7 @@ for map in "$root"/content/maps/*.map; do
 	}
 	grep -i -E "warning|error|leak" "$work/$name.log" || true
 	cp "$work/$name.bsp" "$out/maps/"
+	rm -f "$out/maps/$name.lit"
 	[ ! -f "$work/$name.lit" ] || cp "$work/$name.lit" "$out/maps/"
 done
 echo "game data written to $out"

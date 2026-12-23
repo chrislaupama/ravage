@@ -73,10 +73,27 @@ macos-*)
 	exit 2
 	;;
 esac
-cp -R "$game/base" "$data/"
-# Server keys and match records the engine may have written during tests.
-rm -f "$data/base/"*.pem
-rm -rf "$data/base/data"
+# Copy only the files tools/build-game-data.sh makes from content/. The engine
+# also writes to base/ (settings with passwords, demos, screenshots, server
+# keys, downloads), and base/maps can hold maps whose source is gone or was
+# never in content/maps. The .lno files give the line numbers in game code
+# error messages, so a player's error report says where it happened.
+{
+	printf '%s\n' qwprogs.dat qwprogs.lno csprogs.dat csprogs.lno gfx/palette.lmp
+	cd "$root/content"
+	[ ! -f default.cfg ] || echo default.cfg
+	find models sound -type f ! -name '.*'
+	for map in maps/*.map; do
+		# TrenchBroom's compile profile leaves these next to the map.
+		case $map in *-compile.map) continue ;; esac
+		echo "${map%.map}.bsp"
+		[ ! -f "$game/base/${map%.map}.lit" ] || echo "${map%.map}.lit"
+	done
+} | while read -r f; do
+	[ -f "$game/base/$f" ] || { echo "no $f in $game/base; build the game-data target again" >&2; exit 1; }
+	mkdir -p "$data/base/$(dirname "$f")"
+	cp "$game/base/$f" "$data/base/$f"
+done
 
 if [ "${platform%%-*}" = macos ]; then
 	# Ad-hoc signature, once the bundle is complete: Apple silicon only runs

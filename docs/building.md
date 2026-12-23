@@ -15,7 +15,7 @@ Tested on Ubuntu 24.04.
 ```
 sudo apt-get install cmake ninja-build gcc g++ libsdl2-dev libgl-dev libvulkan-dev \
   libxrandr-dev libxcursor-dev libjpeg-dev libvorbis-dev libgnutls28-dev libopus-dev \
-  libwayland-dev libxkbcommon-dev libbz2-dev libpng-dev libfreetype-dev zlib1g-dev
+  libwayland-dev libxkbcommon-dev libbz2-dev libpng-dev libfreetype-dev zlib1g-dev xvfb libgl1-mesa-dri
 
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target ravage-all
@@ -58,7 +58,7 @@ build/bin/ravage -basedir build/game +map duel_graybox
 build/bin/ravage-sv -basedir build/game +map duel_graybox
 ```
 
-There are no player or pickup models, HUD or weapons yet, so the client shows the arena and lets you move around, and that's all. Those arrive in step 5 of the [plan](plan.md).
+The client starts a listen server on the arena and you spawn in warmup, waiting for an opponent. Another client joins with `+connect <address>`. How a match runs is in [game/README.md](../game/README.md).
 
 To use a Quake install you legally own as a local reference, see [licensing.md](licensing.md#using-your-own-quake-install-for-development).
 

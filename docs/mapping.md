@@ -58,7 +58,7 @@ Then play it with `build/bin/ravage -basedir build/game +map <name>`.
 
 ## Entities
 
-`ravage.fgd` defines everything the editor can place. Pickups have no models yet and show as coloured boxes.
+`ravage.fgd` defines everything the editor can place. Pickups show as coloured boxes in the editor, not as their game models.
 
 | Group | Classes |
 |---|---|

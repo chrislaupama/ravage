@@ -1,6 +1,7 @@
 #!/bin/sh
 # Release package test: a package from tools/package-release.sh carries its
-# license and credit files and no Quake assets, and its programs find the
+# license and credit files, the game data built from content/ and nothing
+# else (so no Quake assets or private files), and its programs find the
 # package's game data when started from some other working directory.
 #
 #   tests/package.sh <package-dir>
@@ -24,6 +25,12 @@ if [ "${1:-}" = --linux ]; then
 		exit 77
 	fi
 	FTEQCC="$bin/fteqcc" ERICW_TOOLS="$tools" "$root/tools/build-game-data.sh" "$scratch/game/base" > /dev/null
+	(cd "$scratch/game/base" && find . -type f ! -name '.*' | LC_ALL=C sort) > "$scratch/built"
+	# What playing, hosting and mapping leave behind must not be packaged.
+	mkdir "$scratch/game/base/demos"
+	for f in demos/x.mvd fte.cfg privkey.pem models/downloaded.iqm maps/deleted.bsp; do
+		echo private > "$scratch/game/base/$f"
+	done
 	"$root/tools/package-release.sh" linux-x86_64 test "$bin" "$scratch/game" "$scratch/out" > /dev/null
 	pkg=$scratch/out/ravage-test-linux-x86_64
 else
@@ -72,7 +79,31 @@ for f in "$server" "$client"; do
 done
 quake=$(find "$pkg" -iname 'pak*.pak' -o -iname 'id1' -o -iname 'progs.dat' -o -iname '*.pem')
 [ -z "$quake" ] || bad "package holds files it must not ship: $quake"
-echo "ok   contents"
+
+# base/ must hold what tools/build-game-data.sh makes from content/, no more.
+(cd "$data/base" && find . -type f | LC_ALL=C sort) > "$scratch/shipped"
+(
+	printf './%s\n' qwprogs.dat qwprogs.lno csprogs.dat csprogs.lno gfx/palette.lmp
+	cd "$root/content"
+	[ ! -f default.cfg ] || echo ./default.cfg
+	find ./models ./sound -type f ! -name '.*'
+	for map in ./maps/*.map; do
+		case $map in *-compile.map) continue ;; esac
+		echo "${map%.map}.bsp"
+		# Only maps with coloured lights have one.
+		[ ! -f "$data/base/${map%.map}.lit" ] || echo "${map%.map}.lit"
+	done
+) | LC_ALL=C sort > "$scratch/expected"
+extra=$(LC_ALL=C comm -13 "$scratch/expected" "$scratch/shipped")
+[ -z "$extra" ] || bad "base/ holds files that are not game data: $extra"
+missing=$(LC_ALL=C comm -23 "$scratch/expected" "$scratch/shipped")
+[ -z "$missing" ] || bad "base/ lacks game data: $missing"
+# With --linux, also catch new game data the package script doesn't know of.
+if [ -f "$scratch/built" ] && ! cmp -s "$scratch/built" "$scratch/shipped"; then
+	bad "base/ differs from what tools/build-game-data.sh made:"
+	diff "$scratch/built" "$scratch/shipped" || true
+fi
+[ "$fail" -ne 0 ] || echo "ok   contents"
 
 # Started from an empty working directory, the server must find the
 # package's game data and load the arena (the game code's self-test prints

@@ -55,4 +55,5 @@ void() StartFrame =
 	MatchStats_Frame();
 	SelfTest_Frame();
 	MatchTest_Frame();
+	GameTest_Frame();
 };

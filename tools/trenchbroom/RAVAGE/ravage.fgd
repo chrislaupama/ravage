@@ -2,8 +2,7 @@
 // RAVAGE entity definitions for TrenchBroom.
 //
 // Every class here has a spawn function in game/ssqc. Sizes are in Quake
-// units. Pickups have no models yet, so the editor shows coloured boxes.
-// Pickup and trigger behaviour is added in step 5 of docs/plan.md.
+// units. The editor shows pickups as coloured boxes, not their game models.
 //
 
 //

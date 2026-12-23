@@ -19,7 +19,7 @@ jobs:
             ninja-build libsdl2-dev libgl-dev libvulkan-dev libxrandr-dev \
             libxcursor-dev libjpeg-dev libvorbis-dev libgnutls28-dev \
             libopus-dev libwayland-dev libxkbcommon-dev libbz2-dev libpng-dev \
-            libfreetype-dev zlib1g-dev
+            libfreetype-dev zlib1g-dev xvfb libgl1-mesa-dri
 
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -43,7 +43,6 @@ jobs:
 
       - name: Rendering benchmark (software rendering)
         run: |
-          sudo apt-get -qq install --no-install-recommends xvfb libgl1-mesa-dri
           for map in duel_graybox duel_crucible; do
             xvfb-run -a -s "-screen 0 1280x720x24" tools/bench-map.sh $map 300 1280 720 | tee -a "$GITHUB_STEP_SUMMARY"
           done

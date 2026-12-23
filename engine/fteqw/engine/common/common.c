@@ -6335,7 +6335,6 @@ static int COM_WorkerThread(void *arg)
 	struct com_worker_s *thread = arg;
 	int group = WG_LOADER;
 	Sys_LockConditional(com_workercondition[group]);
-	com_liveworkers[group]++;
 	for(;;)
 	{
 		while(COM_DoWork(group, true))
@@ -6373,6 +6372,22 @@ static int COM_WorkerThread(void *arg)
 	//and wake up main thread to clean up our handle
 	COM_AddWork(WG_MAIN, COM_WorkerSync_WorkerStopped, thread, NULL, 0, group);
 	return 0;
+}
+//RAVAGE: count the worker as live here rather than from the new thread, so that shutdown also waits for one that hasn't started running yet. It would otherwise lock a condition that was already freed.
+static void COM_StartWorker(int i)
+{
+	Sys_LockConditional(com_workercondition[WG_LOADER]);
+	com_liveworkers[WG_LOADER]++;
+	Sys_UnlockConditional(com_workercondition[WG_LOADER]);
+
+	com_worker[i].request = WR_NONE;
+	com_worker[i].thread = Sys_CreateThread(va("loadworker_%i", i), COM_WorkerThread, &com_worker[i], 0, 256*1024);
+	if (!com_worker[i].thread)
+	{
+		Sys_LockConditional(com_workercondition[WG_LOADER]);
+		com_liveworkers[WG_LOADER]--;
+		Sys_UnlockConditional(com_workercondition[WG_LOADER]);
+	}
 }
 static void Sys_ErrorThread(void *ctx, void *data, size_t a, size_t b)
 {
@@ -6487,8 +6502,7 @@ void COM_WorkerUnlock(void)
 		//lower thread indexes need to be (re)created
 		if (!com_worker[i].thread)
 		{
-			com_worker[i].request = WR_NONE;
-			com_worker[i].thread = Sys_CreateThread(va("loadworker_%i", i), COM_WorkerThread, &com_worker[i], 0, 256*1024);
+			COM_StartWorker(i);
 			if (com_worker[i].thread)
 				restarted = true;
 		}
@@ -6696,8 +6710,7 @@ static void QDECL COM_WorkerCount_Change(cvar_t *var, char *oldvalue)
 			//lower thread indexes need to be created
 			if (!com_worker[i].thread)
 			{
-				com_worker[i].request = WR_NONE;
-				com_worker[i].thread = Sys_CreateThread(va("loadworker_%i", i), COM_WorkerThread, &com_worker[i], 0, 256*1024);
+				COM_StartWorker(i);
 			}
 		}
 	}

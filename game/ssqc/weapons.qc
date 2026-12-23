@@ -252,13 +252,28 @@ void() W_FireRailgun =
 		te_gunshot(trace_endpos - v_forward * 4, 4);
 };
 
+// Pulling the trigger on an empty weapon switches to one that has ammo, or
+// just clicks. The click has its own timer, so that it never delays the
+// first shot after picking up ammo.
+void() W_FireEmpty =
+{
+	W_SelectBest();
+	if (W_CanUse(self.weapon) || time < self.rv_noammo_time)
+		return;
+	self.rv_noammo_time = time + 0.5;
+	sound(self, CHAN_ITEM, "weapons/noammo.wav", 1, ATTN_IDLE);
+};
+
 // Fire the given weapon once, if the player has it and its ammo.
 void(float wep) W_Fire =
 {
 	local float i;
 
 	if (!W_CanUse(wep))
+	{
+		W_FireEmpty();
 		return;
+	}
 	W_SetAmmo(self, wep, W_Ammo(self, wep) - 1);
 	self.attack_finished = time + W_RefireTime(wep);
 	self.rv_fire_time = time;

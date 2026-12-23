@@ -158,7 +158,43 @@ void() GameTest_FireRate =
 // A player out of ammo can shoot again once they pick some up.
 void() GameTest_EmptyWeapon =
 {
-	GameTest_Fail("not written");
+	static float clicks, last_click;
+
+	switch (gt_step)
+	{
+	case 0:	// hold fire with two weapons and no ammo at all
+		gt_a.items = IT_SHOTGUN | IT_MACHINEGUN;
+		gt_a.weapon = WEP_MACHINEGUN;
+		gt_a.ammo_bullets = 0;
+		gt_a.button0 = TRUE;
+		GameTest_Step(1);
+		return;
+
+	case 1:	// it clicks a few times, not every frame
+		if (gt_a.rv_noammo_time != last_click)
+		{
+			last_click = gt_a.rv_noammo_time;
+			clicks = clicks + 1;
+		}
+		if (GameTest_Since() < 1.8)
+			return;
+		if (gt_a.weapon != WEP_MACHINEGUN || gt_a.ammo_bullets != 0)
+			GameTest_Fail("the empty machine gun fired or was put away");
+		// Shells for the other weapon.
+		W_SetAmmo(gt_a, WEP_SHOTGUN, 10);
+		GameTest_Step(2);
+		return;
+
+	case 2:	// still holding fire, the shotgun comes out and shoots
+		if (gt_a.ammo_shells == 10 && GameTest_Since() < 0.3)
+			return;
+		if (gt_a.weapon != WEP_SHOTGUN || gt_a.ammo_shells == 10)
+			GameTest_Fail(strcat("holding fire did not switch to the shotgun (weapon ", ftos(gt_a.weapon), ", shells ", ftos(gt_a.ammo_shells), ")"));
+		else if (clicks < 2 || clicks > 5)
+			GameTest_Fail(strcat("the empty gun clicked ", ftos(clicks), " times in 1.8 seconds"));
+		else
+			GameTest_Pass();
+	}
 };
 
 // Mega health gives its full 100 before it starts ticking down.

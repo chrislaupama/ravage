@@ -46,6 +46,22 @@ trap cleanup EXIT
 
 FTEQCC="$bin/fteqcc" ERICW_TOOLS="$tools" "$root/tools/build-game-data.sh" "$base/base" > /dev/null
 
+# A display for the watcher. Xvfb writes its number once it is ready, which
+# can take seconds on a busy machine.
+if command -v Xvfb > /dev/null; then
+	Xvfb -displayfd 3 -screen 0 320x240x24 3> "$base/display" 2> /dev/null &
+	xvfb=$!
+	i=0
+	while [ ! -s "$base/display" ]; do
+		i=$((i + 1))
+		if [ "$i" -gt 30 ]; then
+			echo "FAIL Xvfb did not start"
+			exit 1
+		fi
+		sleep 1
+	done
+fi
+
 # A port per run, so parallel test runs don't collide.
 port=$((27700 + $$ % 200))
 
@@ -74,10 +90,6 @@ EOF
 sleep 1
 client target
 client runner +exec runner.cfg
-if command -v Xvfb > /dev/null; then
-	Xvfb -displayfd 3 -screen 0 320x240x24 3> "$base/display" 2> /dev/null &
-	xvfb=$!
-fi
 # Both player slots are taken, so this one spectates.
 sleep 2
 if [ -n "$xvfb" ]; then

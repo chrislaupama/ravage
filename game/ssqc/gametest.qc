@@ -131,7 +131,94 @@ void() GameTest_Mega =
 // Two players never end up inside each other at a teleporter's exit.
 void() GameTest_Teleport =
 {
-	GameTest_Fail("not written");
+	local entity trig, dest;
+
+	// Whatever else happens, two living players may never overlap.
+	tracebox(gt_a.origin, VEC_HULL_MIN, VEC_HULL_MAX, gt_a.origin, MOVE_NORMAL, gt_a);
+	if (trace_startsolid && trace_ent == gt_b && gt_a.health > 0 && gt_b.health > 0)
+	{
+		GameTest_Fail(strcat("players inside each other in step ", ftos(gt_step)));
+		return;
+	}
+
+	trig = find(world, classname, "trigger_teleport");
+	switch (gt_step)
+	{
+	case 0:
+		// Alpha stands in a teleporter with no target. No map entity has
+		// one, and neither do the players, so it must do nothing.
+		GameTest_FaceOff(300);
+		dest = spawn();
+		dest.classname = "info_teleport_destination";
+		dest.targetname = "gt_exit";
+		setorigin(dest, '300 -300 24');
+		trig = spawn();
+		trig.classname = "trigger_teleport";
+		trig.solid = SOLID_TRIGGER;
+		trig.touch = Teleport_Touch;
+		setsize(trig, '-32 -32 -24', '32 32 32');
+		setorigin(trig, '0 -300 24');
+		GameTest_Step(1);
+		break;
+	case 1:
+		if (gt_a.teleport_time)
+			GameTest_Fail("a teleporter with no target moved the player");
+		else if (GameTest_Since() > 0.3)
+		{
+			// Now the exit is where beta stands, in full armor.
+			gt_b.armorvalue = 200;
+			gt_b.armortype = 0.8;
+			trig.target = "gt_exit";
+			trig.touch = Teleport_Touch;
+			GameTest_Step(2);
+		}
+		break;
+	case 2:
+		if (!gt_a.teleport_time)
+		{
+			if (GameTest_Since() > 0.3)
+				GameTest_Fail("the teleporter did nothing");
+		}
+		else if (gt_b.health > 0 || gt_a.health != 100 || gt_a.frags != 1 || gt_b.frags != 0)
+			GameTest_Fail("arriving on beta was not alpha's frag");
+		else
+		{
+			// Both back alive, and into the countdown.
+			trig.solid = SOLID_NOT;
+			self = gt_a;
+			PutClientInServer();
+			self = gt_b;
+			PutClientInServer();
+			self = world;
+			GameTest_ReadyUp();
+			GameTest_Step(3);
+		}
+		break;
+	case 3:
+		if (rv_match_state != MATCH_COUNTDOWN)
+			break;
+		GameTest_FaceOff(300);
+		trig.solid = SOLID_TRIGGER;
+		setorigin(trig, trig.origin);
+		GameTest_Step(4);
+		break;
+	case 4:
+		// Nobody can attack now, so alpha waits for beta to move away.
+		if (gt_a.teleport_time || gt_b.health != 100)
+			GameTest_Fail("beta was attacked during the countdown");
+		else if (GameTest_Since() > 0.3)
+		{
+			setorigin(gt_b, '0 -100 24.03');
+			GameTest_Step(5);
+		}
+		break;
+	case 5:
+		if (gt_a.teleport_time)
+			GameTest_Pass();
+		else if (GameTest_Since() > 0.3)
+			GameTest_Fail("the teleporter stayed shut with its exit clear");
+		break;
+	}
 };
 
 // Reaching the frag limit together goes to overtime.

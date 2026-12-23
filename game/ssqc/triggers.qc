@@ -81,18 +81,51 @@ void() trigger_push =
 	self.nextthink = time + 0.1;
 };
 
+// Clears a teleporter's exit for a player about to arrive at org, by killing
+// whoever is in the way. FALSE if someone is still there.
+float(entity arriving, vector org) Teleport_ClearExit =
+{
+	local entity p;
+	local vector dist;
+
+	for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
+	{
+		if (p == arriving || p.health <= 0)
+			continue;
+		dist = p.origin - org;
+		if (fabs(dist_x) > 32 || fabs(dist_y) > 32 || fabs(dist_z) > 56)
+			continue;
+		// Nobody attacks during the countdown. Otherwise, enough damage
+		// to kill through any armor.
+		if (rv_match_state != MATCH_COUNTDOWN)
+			T_Damage(p, self, arriving, 1000);
+		if (p.health > 0)
+			return FALSE;
+	}
+	return TRUE;
+};
+
 void() Teleport_Touch =
 {
 	local entity dest;
 
 	if (other.classname != "player" || other.health <= 0)
 		return;
-	dest = find(world, targetname, self.target);
+	// An empty target would match every entity without a targetname.
+	dest = world;
+	if (self.target != "")
+		dest = find(world, targetname, self.target);
 	if (!dest)
 	{
 		print("trigger_teleport at ", vtos(self.absmin), " has no destination\n");
+		// Touch runs every frame while a player is inside; say it once.
+		self.touch = __NULL__;
 		return;
 	}
+	// Wait in the trigger if the exit can't be cleared: two players inside
+	// each other are both stuck.
+	if (!Teleport_ClearExit(other, dest.origin + '0 0 1'))
+		return;
 	sound(other, CHAN_AUTO, "misc/teleport.wav", 1, ATTN_NORM);
 	makevectors(dest.angles);
 	setorigin(other, dest.origin + '0 0 1');

@@ -64,6 +64,7 @@ float rv_trigger_count;
 // Prototypes for functions defined later.
 void() SelfTest_Frame;
 void() MatchTest_Frame;
+void() GameTest_Frame;
 void(entity targ, entity inflictor, entity attacker, float damage) T_Damage;
 void(entity inflictor, entity attacker, float damage, float radius, entity ignore) T_RadiusDamage;
 void() W_Frame;

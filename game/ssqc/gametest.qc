@@ -1,0 +1,193 @@
+/*
+	Game rule tests, used by tests/game.sh.
+
+	Enabled with "set rv_gametest <case>" on the server, one case per server
+	run. The players are server-side bots (no client program needed), named
+	"alpha" and "beta". Each case is one function, called every frame until
+	it calls GameTest_Pass or GameTest_Fail, which print the result and quit
+	the server. gt_step counts through its steps and GameTest_Since is the
+	time spent in the current one.
+*/
+
+var string autocvar_rv_gametest = "";
+float gt_step;
+float gt_step_time;
+float gt_done;
+entity gt_a;
+entity gt_b;
+
+void(float step) GameTest_Step =
+{
+	gt_step = step;
+	gt_step_time = time;
+};
+
+float() GameTest_Since =
+{
+	return time - gt_step_time;
+};
+
+void() GameTest_Pass =
+{
+	if (gt_done)
+		return;
+	print("RAVAGE gametest: ok ", autocvar_rv_gametest, "\n");
+	localcmd("quit\n");
+	gt_done = TRUE;
+};
+
+void(string why) GameTest_Fail =
+{
+	if (gt_done)
+		return;
+	print("RAVAGE gametest: FAIL ", autocvar_rv_gametest, ": ", why, "\n");
+	localcmd("quit\n");
+	gt_done = TRUE;
+};
+
+// Connects a bot as a player.
+entity(string name) GameTest_Bot =
+{
+	local entity oldself, bot;
+
+	oldself = self;
+	bot = spawnclient();
+	if (bot)
+	{
+		self = bot;
+		forceinfokey(bot, "name", name);
+		bot.netname = strzone(name);
+		SetNewParms();
+		ClientConnect();
+		PutClientInServer();
+		self = oldself;
+	}
+	else
+		GameTest_Fail("no free player slot");
+	return bot;
+};
+
+// Stands both players on open floor in duel_graybox, dist apart, alpha
+// facing beta.
+void(float dist) GameTest_FaceOff =
+{
+	setorigin(gt_a, '0 -300 24.03');
+	setorigin(gt_b, [dist, -300, 24.03]);
+	gt_a.velocity = gt_b.velocity = '0 0 0';
+	gt_a.v_angle = '0 0 0';
+	gt_a.health = gt_b.health = 100;
+	gt_a.armorvalue = gt_b.armorvalue = 0;
+};
+
+// Fires one shot from a player, giving them the weapon and ammo for it.
+void(entity p, float wep) GameTest_Fire =
+{
+	local entity oldself;
+
+	oldself = self;
+	self = p;
+	self.items = self.items | W_ItemBit(wep);
+	W_SetAmmo(self, wep, 10);
+	self.weapon = wep;
+	self.attack_finished = 0;
+	W_Fire(wep);
+	self = oldself;
+};
+
+// Readies both players up. The match starts after the countdown.
+void() GameTest_ReadyUp =
+{
+	gt_a.rv_ready = gt_b.rv_ready = TRUE;
+};
+
+//
+// Cases, in the order tests/game.sh lists them.
+//
+
+// A grenade that hits a player directly hurts them.
+void() GameTest_Grenade =
+{
+	GameTest_Fail("not written");
+};
+
+// Weapons fire at their set rate whatever the frame rate is.
+void() GameTest_FireRate =
+{
+	GameTest_Fail("not written");
+};
+
+// A player out of ammo can shoot again once they pick some up.
+void() GameTest_EmptyWeapon =
+{
+	GameTest_Fail("not written");
+};
+
+// Mega health gives its full 100 before it starts ticking down.
+void() GameTest_Mega =
+{
+	GameTest_Fail("not written");
+};
+
+// Two players never end up inside each other at a teleporter's exit.
+void() GameTest_Teleport =
+{
+	GameTest_Fail("not written");
+};
+
+// Reaching the frag limit together goes to overtime.
+void() GameTest_FragLimitTie =
+{
+	GameTest_Fail("not written");
+};
+
+// A forfeited match keeps both players' statistics.
+void() GameTest_Forfeit =
+{
+	GameTest_Fail("not written");
+};
+
+// The server recovers when everyone leaves after a match.
+void() GameTest_MatchOver =
+{
+	GameTest_Fail("not written");
+};
+
+// The statistics file is valid JSON and names the demo that was recorded.
+void() GameTest_MatchFile =
+{
+	GameTest_Fail("not written");
+};
+
+void() GameTest_Frame =
+{
+	if (autocvar_rv_gametest == "" || gt_done)
+		return;
+	if (time > 40)
+	{
+		GameTest_Fail(strcat("timed out in step ", ftos(gt_step)));
+		return;
+	}
+	if (!gt_a)
+	{
+		// Let the map settle first.
+		if (time < 1.5)
+			return;
+		gt_a = GameTest_Bot("alpha");
+		gt_b = GameTest_Bot("beta");
+		GameTest_Step(0);
+		return;
+	}
+	switch (autocvar_rv_gametest)
+	{
+	case "grenade":			GameTest_Grenade(); break;
+	case "firerate":		GameTest_FireRate(); break;
+	case "emptyweapon":		GameTest_EmptyWeapon(); break;
+	case "mega":			GameTest_Mega(); break;
+	case "teleport":		GameTest_Teleport(); break;
+	case "fraglimit_tie":	GameTest_FragLimitTie(); break;
+	case "forfeit":			GameTest_Forfeit(); break;
+	case "matchover":		GameTest_MatchOver(); break;
+	case "matchfile":		GameTest_MatchFile(); break;
+	default:				GameTest_Fail("no such case");
+	}
+};

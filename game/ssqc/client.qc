@@ -90,6 +90,7 @@ void() PutClientInServer =
 	self.angles = self.v_angle = spot.angles;
 	self.fixangle = TRUE;
 	self.attack_finished = time + 0.3;
+	self.rv_held_weapon = 0;
 	self.teleport_time = 0;
 
 	// Starting loadout: machine gun only.

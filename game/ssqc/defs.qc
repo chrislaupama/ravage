@@ -31,6 +31,7 @@ const float DEAD_DEAD = 2;
 
 // Player state.
 .float attack_finished;		// time the current weapon can fire again
+.float rv_held_weapon;		// weapon that has been firing since attack was pressed, or 0
 .float rv_fire_time;			// time of the last shot (STAT_RV_FIRE_TIME)
 .float rv_noammo_time;		// time the empty click can play again
 .float rv_respawn_time;		// earliest time a dead player can respawn

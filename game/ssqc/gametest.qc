@@ -152,7 +152,88 @@ void() GameTest_Grenade =
 // Weapons fire at their set rate whatever the frame rate is.
 void() GameTest_FireRate =
 {
-	GameTest_Fail("not written");
+	local float w, r, i, wep, fps, refire, frames, shots, ammo, last, start;
+	local string what;
+	local entity oldself;
+
+	start = time;
+	oldself = self;
+	self = gt_a;
+	for (w = 0; w < 3; w = w + 1)
+	{
+		wep = w == 0 ? WEP_LIGHTNING : w == 1 ? WEP_MACHINEGUN : WEP_SHOTGUN;
+		refire = W_RefireTime(wep);
+		self.items = self.items | W_ItemBit(wep);
+		self.weapon = wep;
+		for (r = 0; r < 4; r = r + 1)
+		{
+			fps = r == 0 ? 30 : r == 1 ? 60 : r == 2 ? 77 : 144;
+			what = sprintf("%s at %g fps", W_FireSound(wep), fps);
+
+			// Hold fire for as long as 100 shots should take. No two
+			// shots may be closer than the refire time less the frame
+			// that the first of them was late by.
+			W_SetAmmo(self, wep, 200);
+			self.button0 = FALSE;
+			self.attack_finished = 0;
+			W_Frame();
+			self.button0 = TRUE;
+			frames = floor(100 * refire * fps);
+			shots = 0;
+			last = -1000;
+			for (i = 0; i < frames; i = i + 1)
+			{
+				time = start + i / fps;
+				ammo = W_Ammo(self, wep);
+				W_Frame();
+				if (W_Ammo(self, wep) == ammo)
+					continue;
+				shots = shots + 1;
+				if (time - last < refire - 1 / fps - 0.001)
+					GameTest_Fail(sprintf("%s: shots %g s apart", what, time - last));
+				last = time;
+			}
+			print(sprintf("%s: %g shots, expected 100\n", what, shots));
+			if (fabs(shots - 100) > 1)
+				GameTest_Fail(sprintf("%s: %g shots, expected 100", what, shots));
+
+			// After the trigger was released (0), a one second stall (1), a
+			// respawn (2) or a switch to another weapon and back (3), the
+			// next two shots are a full refire time apart.
+			for (i = 0; i < 4; i = i + 1)
+			{
+				if (i == 0)
+					self.button0 = FALSE;
+				else if (i == 2)
+				{
+					PutClientInServer();
+					self.items = self.items | W_ItemBit(wep);
+				}
+				else if (i == 3)
+				{
+					self.items = self.items | IT_RAILGUN;
+					self.weapon = WEP_RAILGUN;
+				}
+				W_Frame();
+				W_SetAmmo(self, wep, 200);
+				self.weapon = wep;
+				self.button0 = TRUE;
+				time = self.attack_finished + (i == 1 ? 1 : 0.9 / fps);
+				W_Frame();
+				last = time;
+				while (time + 1 / fps < last + refire - 0.001)
+				{
+					time = time + 1 / fps;
+					W_Frame();
+				}
+				if (W_Ammo(self, wep) != 199)
+					GameTest_Fail(sprintf("%s: %g shots, expected 1, after pause %g", what, 200 - W_Ammo(self, wep), i));
+			}
+		}
+	}
+	time = start;
+	self = oldself;
+	GameTest_Pass();
 };
 
 // A player out of ammo can shoot again once they pick some up.

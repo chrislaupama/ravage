@@ -236,7 +236,9 @@ void() Rules_Frame =
 		return;
 
 	case MATCH_PLAYING:
-		if (autocvar_rv_warmup && rv_players < MATCH_PLAYERS)
+		// Without warmup a match goes on with one player, but not with none:
+		// it would record an empty arena for ever.
+		if (rv_players < (autocvar_rv_warmup ? MATCH_PLAYERS : 1))
 		{
 			Rules_Forfeit();
 			return;
@@ -258,7 +260,7 @@ void() Rules_Frame =
 		return;
 
 	case MATCH_OVERTIME:
-		if (autocvar_rv_warmup && rv_players < MATCH_PLAYERS)
+		if (rv_players < (autocvar_rv_warmup ? MATCH_PLAYERS : 1))
 		{
 			Rules_Forfeit();
 			return;
